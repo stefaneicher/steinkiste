@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steinkiste App-Entwurf</title>
+<meta name="claude:search" content="Entwurf und Machbarkeit einer App, die Klemmbausteine per Foto oder Video erfasst, eine Stückliste führt und daraus Baupläne erzeugt. Mit bedienbarem Prototyp: Wunsch eingeben, Grösse und Farbregel wählen, Bestand ändern, Flugzeug Schritt für Schritt ansehen. Gelbe Seite mit gezeichneten Steinen, App-Bildschirmen, Architektur und Etappenplan.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15130d);--ink:light-dark(#17150f,#f5f0e2);--soft:light-dark(#5c574a,#b9b19c);--line:light-dark(#d9d4c5,#3b3627);--pan:light-dark(#f6f2e6,#211e15);--red:light-dark(#c81d13,#ff7466);--yel:#ffcf1a;--blu:#0f4c96}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(32px,5vw,68px) max(5vw,16px)}
+section>*,header>*,footer>*{max-width:1240px;margin-inline:auto}
+h1,h2{font-weight:700;line-height:1.05;letter-spacing:-.02em;margin-block:0 16px;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.6vw,40px)}
+h3{font-size:19px;line-height:1.25;margin:0 0 6px}
+p{margin:0 0 14px;max-width:68ch}section>p,section>h2{max-width:1240px}section>p>span{display:block;max-width:68ch}
+a{color:inherit;text-underline-offset:3px}small,.k{font-size:14px;color:var(--soft)}
+canvas{display:block;width:100%}
+.yel{background:var(--yel);color:#17150f}.yel .k{color:#4a3f10}
+.blu{background:var(--blu);color:#fff}.pan{background:var(--pan)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+#floor{height:clamp(300px,42vw,500px);border-radius:10px}
+nav{display:flex;gap:22px;overflow-x:auto;padding-top:18px}nav a{flex:none;padding:10px 0;font-weight:500}
+.tool{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}
+label,.lab{display:block;font-weight:500;margin:0 0 6px}
+input,button,select{font:inherit;font-size:16px;color:inherit}
+input[type=text],select{width:100%;min-height:46px;padding:8px 12px;background:var(--bg);border:2px solid var(--ink);border-radius:6px}
+button{min-height:44px;padding:8px 14px;border:2px solid var(--ink);border-radius:6px;background:transparent;font-weight:500;cursor:pointer}
+button[aria-pressed=true],button.go{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}.f{margin-bottom:18px}
+#sizes button{flex:1 1 84px;padding:6px;line-height:1.2}#sizes small{display:block;color:inherit;font-size:13px;font-weight:400}
+#plan{height:clamp(300px,44vw,470px);background:var(--pan);border-radius:10px}
+#verdict{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.2;margin:0 0 4px}
+.step{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin:14px 0}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+ul.parts{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+.parts i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #0006;vertical-align:-2px;margin-right:6px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}th{font-weight:500}
+#stock td,#stock th{padding:3px 6px 3px 0;border:0}#stock input{width:62px;min-height:44px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg)}
+summary{cursor:pointer;font-weight:500;padding:12px 0;min-height:44px}
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.ph{background:#fff;color:#17150f;border:7px solid #17150f;border-radius:30px;height:430px;overflow:hidden;display:flex;flex-direction:column;margin-bottom:14px}
+.ph header{padding:16px 16px 10px;font-weight:700;font-size:17px}.ph div{padding:0 16px}.ph canvas{flex:1;min-height:0;height:0}
+.ph b.btn{display:block;margin:12px 16px 16px;padding:12px;text-align:center;border-radius:8px;background:#c81d13;color:#fff;font-weight:500}
+.ph .ch{border:2px solid #17150f;border-radius:8px;padding:9px 12px;margin:0 16px 8px;display:flex;justify-content:space-between;font-size:15px}.ph .on{background:var(--yel)}
+.lvl{display:grid;grid-template-columns:minmax(0,1.1fr) 150px minmax(0,2fr);gap:8px 26px;padding:16px 0;border-top:1px solid var(--line);align-items:start}
+.lvl .bar{height:14px;border-radius:7px;background:var(--line);margin-top:6px;overflow:hidden}.lvl .bar i{display:block;height:100%;background:var(--red)}
+.lvl p{margin:0}.lvl div small{display:block;margin-top:4px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}
+ol.flow{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+ol.flow li{padding:18px 18px 18px 0;border-top:6px solid var(--yel)}.pan ol.flow li{border-color:var(--red)}ol.flow p{font-size:15px;margin:0}
+.st{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.4fr);gap:8px 32px;padding:20px 0;border-top:2px solid #ffffff55}.st p{margin:0}.st h3{font-size:22px}
+.big{font-size:clamp(20px,2.2vw,25px);line-height:1.35;font-weight:500}
+@media(max-width:900px){.hero,.tool{grid-template-columns:minmax(0,1fr)}.phones{grid-template-columns:repeat(2,minmax(0,1fr))}ol.flow{grid-template-columns:minmax(0,1fr)}ol.flow li{padding:12px 0}.st{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.phones{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.phones article{flex:0 0 270px;scroll-snap-align:start}.two{grid-template-columns:minmax(0,1fr)}.lvl{grid-template-columns:minmax(0,1fr)}
+.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:500}}
+</style></head><body>
+
+<header class="yel"><div class="hero"><div>
+<h1>Machbar, wenn die App bei Unsicherheit nachfragt</h1>
+<p class="big">Steine filmen, Stückliste erhalten, Bauplan wünschen: Alle drei Schritte sind einzeln lösbar. Unrealistisch ist nur, jedes Teil vollautomatisch und fehlerfrei zu zählen.</p>
+<p>Empfehlung: mit den häufigsten Steinen und einer Modellart, Flugzeugen, beginnen. Zuerst mit euren eigenen Steinen messen, wie gut die Erkennung ist. Davon hängt alles Weitere ab.</p>
+<p class="k">«Steinkiste» ist ein Arbeitstitel.</p></div>
+<div><canvas id="floor" role="img" aria-label="Gezeichneter Boden mit ausgelegten Steinen, erkannte Teile umrahmt"></canvas><p class="k" id="floorT" style="margin:10px 0 0"></p></div></div>
+<nav aria-label="Abschnitte"><a href="#probe">Ausprobieren</a><a href="#app">Die App</a><a href="#urteil">Machbarkeit</a><a href="#scan">Erfassen</a><a href="#bau">Bauplan</a><a href="#technik">Technik</a><a href="#etappen">Etappen</a><a href="#offen">Offene Punkte</a></nav></header>
+
+<section id="probe"><h2>Ausprobieren: Reicht es für ein Flugzeug?</h2>
+<p>Dieser Rechner arbeitet wirklich: Er legt ein Flugzeug nur aus dem Bestand unten, prüft die Farben und ob alle Steine zusammenhängen. Der Bestand ist ein Beispiel und lässt sich ändern.</p>
+<div class="tool"><div>
+<div class="f"><label for="wish">Was möchtest du bauen?</label><input type="text" id="wish" value="Ein rotes Flugzeug, 20 cm lang" autocomplete="off"></div>
+<div class="f row"><button class="go" id="go">Bauen</button><button id="other">Andere Lösung</button></div>
+<div class="f"><span class="lab">Bauart</span><div class="row" id="forms"></div></div>
+<div class="f"><span class="lab">Länge</span><div class="row" id="sizes"></div></div>
+<div class="f"><label for="col">Farben</label><select id="col"></select></div>
+</div><div><p id="verdict" aria-live="polite"></p><p id="detail" class="k"></p>
+<canvas id="plan" role="img" aria-label="Bauplan des Flugzeugs"></canvas>
+<div class="step"><button id="prev" aria-label="Vorheriger Schritt">Zurück</button><input type="range" id="step" min="1" value="1" aria-label="Bauschritt"><button id="next">Weiter</button></div>
+<h3 id="stepT"></h3><ul class="parts" id="parts"></ul></div></div>
+<details><summary>Bestand ansehen und ändern <span id="total"></span></summary><div class="scroll"><table id="stock"></table></div></details>
+<p class="k">In der echten App kommt der Wunsch auch per Sprache. Hier genügt Tippen, zum Beispiel «blauer Doppeldecker, 15 cm» oder «grosser Segler, Farbe egal». Der Rechner prüft Zusammenhalt, noch nicht Schwerpunkt und Bruchfestigkeit.</p></section>
+
+<section id="app" class="pan"><h2>So sieht die App aus</h2><div class="phones">
+<article><div class="ph"><header>Aufnehmen</header><canvas id="p1"></canvas><div style="padding-top:10px;font-size:15px">Langsamer bewegen. Rechts fehlt noch ein Streifen.</div><b class="btn">Aufnahme beenden</b></div><h3>Filmen mit Führung</h3><p>Die App zeigt, welcher Teil des Bodens schon scharf erfasst ist.</p></article>
+<article><div class="ph"><header>Kurz nachfragen</header><canvas id="p2"></canvas><div style="padding:10px 16px">Welcher Stein ist das?</div><span class="ch on"><span>Platte 2×4</span><span>flach</span></span><span class="ch"><span>Stein 2×4</span><span>hoch</span></span><b class="btn">Stimmt</b></div><h3>Nur Unsicheres prüfen</h3><p>Ein Tipp genügt. Jede Antwort wird zum Lernbeispiel.</p></article>
+<article><div class="ph"><header>Was bauen wir?</header><div style="padding-bottom:12px;font-size:18px;line-height:1.35">«Ein Flugzeug, etwa so lang wie meine Hand»</div><span class="ch"><span>Länge</span><span>15 cm</span></span><span class="ch"><span>Farben</span><span>egal</span></span><canvas id="p3"></canvas><b class="btn">Vorschläge zeigen</b></div><h3>Wunsch sagen</h3><p>Die App zeigt, was sie verstanden hat. Jeder Wert ist änderbar.</p></article>
+<article><div class="ph"><header>Schritt 4</header><canvas id="p4"></canvas><div style="padding-top:8px;font-size:15px">Neue Teile sind farbig, der Rest ist blass.</div><b class="btn">Weiter</b></div><h3>Schicht für Schicht bauen</h3><p>Fehlt ein Stein, tippt man ihn an und die App sucht Ersatz.</p></article></div></section>
+
+<section id="urteil"><h2>Was leicht geht und was schwer ist</h2><p>Die Balken sind meine Einschätzung des Aufwands und Risikos, keine Messung.</p><div id="lv"></div></section>
+
+<section id="scan" class="pan"><h2>Video ist richtig, ausgewertet werden Einzelbilder</h2>
+<p>Ein Video deckt eine grosse Fläche ab und zeigt jedes Teil aus mehreren Winkeln. Das hilft, weil ein Stein und eine Platte von oben gleich aussehen. Es bringt aber eine neue Schwierigkeit: Dasselbe Teil erscheint in vielen Bildern und darf nur einmal zählen.</p>
+<ol class="flow"><li><h3>Auslegen</h3><p>Rund 200 bis 300 Teile pro Runde, ohne Berührung, auf einfarbigem Grund. Ein A4-Blatt daneben liefert den Massstab.</p></li><li><h3>Filmen</h3><p>Langsam in Bahnen, leicht schräg. Die App wählt nur scharfe Bilder aus.</p></li><li><h3>Boden zusammensetzen</h3><p>Jedes Teil erhält eine Position in Millimetern. Gleiche Position heisst gleiches Teil.</p></li><li><h3>Erkennen</h3><p>Ein Modell findet und trennt die Teile, ein zweites bestimmt die Form. Die Farbe wird separat gemessen.</p></li><li><h3>Nachfragen</h3><p>Sichere Treffer zählen direkt. Bei den übrigen zeigt die App zwei bis drei Vorschläge.</p></li></ol>
+<div class="two" style="margin-top:30px"><div><h3>Reicht die Auflösung?</h3><p>Ja, bei etwa einem Meter Bildbreite. Ein 12-Megapixel-Foto (4032 Pixel) zeigt eine Noppe dann mit rund 32 Pixeln Breite, 4K-Video mit 31, Full-HD nur mit 15. Darum: 4K filmen oder Fotos in Serie aufnehmen.</p></div><div><h3>Wo es Fehler gibt</h3><p>Schwarz und Dunkelgrau, durchsichtige Teile, Teile auf dem Kopf, kleine Technic-Stifte und fast gleiche Formen. Diese Fälle gehören in die Rückfrage, nicht in eine stille Schätzung.</p></div></div></section>
+
+<section id="bau"><h2>Die KI entwirft, ein Rechner prüft jeden Stein</h2>
+<p>Ein Sprachmodell allein liefert schöne Ideen, aber leicht Pläne mit schwebenden oder nicht vorhandenen Steinen. Deshalb darf es nur vorschlagen. Zählen, stapeln und prüfen übernimmt gewöhnlicher Programmcode.</p>
+<ol class="flow"><li><h3>Wunsch verstehen</h3><p>Aus Sprache werden Werte: Flugzeug, 20 cm, rot, keine Teile zukaufen.</p></li><li><h3>Form entwerfen</h3><p>Die KI wählt Proportionen und Besonderheiten und füllt damit eine geprüfte Grundform.</p></li><li><h3>Steine legen</h3><p>Ein Suchverfahren belegt die Form nur mit Teilen aus dem Bestand.</p></li><li><h3>Prüfen</h3><p>Hängt alles zusammen? Steht es? Lässt es sich in dieser Reihenfolge bauen? Sonst zurück zum Entwurf.</p></li><li><h3>Plan ausgeben</h3><p>Schritte, Teileliste je Schritt und mehrere Varianten. Reicht es nicht: fehlende Teile oder kleinere Grösse.</p></li></ol>
+<p style="margin-top:26px">Es gibt Forschung zum freien Weg vom Text zum Modell. <a href="https://arxiv.org/abs/2505.05469">BrickGPT</a> baut stabile Modelle, aber laut <a href="https://huggingface.co/cmu-gil/LegoGPT">Modellbeschreibung</a> nur aus ein Stein hohen Quadern in einem Raster von 20×20×20. Euren Bestand berücksichtigt es nach dem, was ich gefunden habe, nicht. Als Ideengeber ist es brauchbar, als Kern der App nicht.</p></section>
+
+<section id="technik" class="pan"><h2>Womit wir es bauen würden</h2><table class="stack"><thead><tr><th>Baustein</th><th>Vorschlag</th><th>Warum</th></tr></thead><tbody>
+<tr><td>App</td><td>Zuerst Web-App fürs Handy, später Android und iPhone nativ</td><td>Fotos und A4-Blatt genügen für den Test. Geführtes 4K-Video braucht direkten Kamerazugriff.</td></tr>
+<tr><td>Teilekatalog</td><td>Rebrickable-Daten für Nummern, Namen und Farben, LDraw für 3D-Formen</td><td>Kein eigener Katalog nötig. Rebrickable <a href="https://rebrickable.com/api/v3/docs/">empfiehlt für ganze Listen</a> die CSV-Dateien statt der Schnittstelle.</td></tr>
+<tr><td>Erkennung</td><td>Eigenes Modell, trainiert mit gerenderten 3D-Teilen und euren Fotos</td><td><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9967933/">Die Brickognize-Studie</a> kam so auf 91,3 % beim Finden von Teilen in freier Umgebung und 98,7 % in kontrollierter (AP50). Das ist nicht die Quote richtig benannter Teile.</td></tr>
+<tr><td>Zweite Meinung</td><td>Claude mit Bildausschnitt und wenigen Kandidaten</td><td>Nur für unsichere Teile. Für das Zählen ganzer Bilder ungeeignet.</td></tr>
+<tr><td>Bauplan</td><td>Claude Opus für Wunsch und Entwurf, Suchverfahren wie Google OR-Tools fürs Legen</td><td>Kreativität und harte Regeln bleiben getrennt.</td></tr>
+<tr><td>Speicher</td><td>Bestand auf dem Gerät, Server nur für Rechenarbeit</td><td>Fotos werden auf dem Gerät auf Steine zugeschnitten. So verlassen keine Kinderbilder das Handy.</td></tr></tbody></table>
+<div class="two" style="margin-top:30px"><div><h3>Daten im Kern</h3><p>Teil (Nummer, Masse, 3D-Form), Farbe, Bestand (Teil, Farbe, Anzahl, Sicherheit), Aufnahme, Entwurf, Bauschritt. Verbaute Teile werden reserviert und beim Zerlegen wieder frei.</p></div><div><h3>Laufende Kosten</h3><p>Grob 0.30 US-Dollar pro Entwurf mit Claude Opus, geschätzt mit 8000 gelesenen und 12 000 geschriebenen Tokens zu 4 und 20 Dollar pro Million. Korrekturrunden kommen dazu. Die eigene Erkennung kann später auf dem Handy laufen und kostet dann nichts pro Bild.</p></div></div></section>
+
+<section id="etappen" class="blu"><h2>Vier Etappen, jede mit einem klaren Test</h2><div id="st"></div></section>
+
+<section id="offen"><h2>Vor dem Start zu klären</h2><div class="two">
+<div><h3>Für wen ist die App?</h3><p>Nur für euch zu Hause oder für den App-Store? Privat fallen Lizenzfragen, Konten und Support weitgehend weg. Ich plane vorerst privat.</p></div>
+<div><h3>Welche Steine habt ihr?</h3><p>Klassische Steine sind am einfachsten. Viel Technic, Duplo oder Sonderteile aus Sets ändern Erkennung und Baupläne deutlich.</p></div>
+<div><h3>Gibt es das schon?</h3><p>Teilweise. <a href="https://apps.apple.com/us/app/brickit-your-brick-collection/id1477221636">Brickit</a> scannt Haufen, kennt nach eigenen Angaben 1600 Formen und schlägt Modelle vor. Farben lässt es bewusst weg. Neu wären bei euch der dauerhafte Bestand mit Farben und Pläne nach Wunsch und Grösse. Zuerst Brickit mit euren Steinen testen lohnt sich.</p></div>
+<div><h3>Rechte und Name</h3><p>Der Name LEGO gehört nicht in den App-Namen, und das Logo ist tabu; so lese ich die <a href="https://www.lego.com/en-ch/legal/notices-and-policies/fair-play">Fair-Play-Regeln</a>. Die Nutzungsbedingungen von Rebrickable, LDraw und Brickognize konnte ich nicht einsehen. Sie müssen vor einer Veröffentlichung geprüft werden.</p></div></div></section>
+<footer class="yel"><p class="big">Nächster Schritt: 50 bis 100 eurer Steine auslegen, von Hand zählen, ein A4-Blatt dazulegen und fünf Fotos sowie ein kurzes 4K-Video aufnehmen.</p><p>Damit lässt sich die wichtigste Frage beantworten: Wie viele Teile erkennt die App bei euch zu Hause richtig?</p><p class="k">Inoffizieller Entwurf. LEGO® ist eine Marke der LEGO Gruppe, die dieses Projekt weder unterstützt noch autorisiert. Studien und Produktangaben stammen aus Suchergebnissen vom 23. Dezember 2026.</p></footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const C={rot:['Rot','#d0261b'],blau:['Blau','#1f63b5'],gelb:['Gelb','#f6c21a'],weiss:['Weiss','#f3f1ea'],grau:['Grau','#9a9c9b'],schwarz:['Schwarz','#34332f'],klar:['Klar','#a9dcec']};
+const KEYS=Object.keys(C),SOLID=KEYS.filter(c=>c!=='klar');
+// [Art, Breite, Länge, Anzahl je Farbe]  S = Stein (3 Platten hoch), P = Platte
+const T=[['S',1,1,[14,12,9,16,8,8,6]],['S',1,2,[22,18,14,24,12,12,8]],['S',1,4,[12,10,8,12,6,6,0]],['S',2,2,[24,20,14,20,10,9,6]],['S',2,3,[12,9,8,10,5,4,0]],['S',2,4,[26,20,16,22,8,8,3]],
+['P',1,1,[10,8,8,14,10,10,4]],['P',1,2,[18,12,10,20,16,14,0]],['P',1,4,[10,8,5,12,12,8,0]],['P',2,2,[14,10,8,16,14,10,0]],['P',2,3,[8,6,5,10,8,6,0]],['P',2,4,[14,9,7,16,14,10,0]],['P',2,6,[6,4,2,8,8,4,0]],['P',2,8,[4,2,1,6,6,3,0]]];
+const id=(t,c)=>t[0]+t[1]+'x'+t[2]+'-'+c,nm=k=>(k[0]==='S'?'Stein ':'Platte ')+k.slice(1).split('-')[0].replace('x','×');
+let stock={};T.forEach(t=>KEYS.forEach((c,i)=>stock[id(t,c)]=t[3][i]));
+const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+const K=(x,y)=>x*256+y+128,U=k=>[k>>8,(k&255)-128];
+/* Grundform: Schichten aus Rasterfeldern. x = Bug nach Heck, y = quer */
+function shape(form,cm){
+  const L=Math.max(10,Math.round(cm/.8)),seg=form==='segler',dd=form==='doppel',w=L>=22&&!seg?2:1,ls=[];
+  const lay=h=>{const m=new Map();ls.push({h,m});return (x0,x1,y0,y1,z)=>{for(let x=Math.max(0,x0);x<=Math.min(L-1,x1);x++)for(let y=y0;y<=y1;y++)m.set(K(x,y),z)}};
+  const ch=seg?2:Math.max(2,Math.round(L*.2)),x0=Math.round(L*.3),x1=x0+ch-1,hs=Math.round(L*(seg?.75:dd?.4:.46)),ct=Math.max(2,Math.round(L*.13)),ts=Math.max(3,Math.round(L*.19));
+  const body=(f,a,b)=>f(a,b,-w,w-1,'rumpf');
+  body(lay(1),2,L-3);
+  let f=lay(1);body(f,1,L-2);f(x0,x1,-hs,hs-1,'flug');
+  f=lay(1);body(f,1,L-2);f(x0,x1,-hs,hs-1,'flug');
+  const strut=f=>{if(dd)for(const s of[-hs+2,hs-3])f(x0,x0+1,s,s,'rumpf')};
+  f=lay(3);body(f,0,L-1);strut(f);
+  if(w>1){f=lay(3);body(f,0,L-1);strut(f)}
+  for(let i=0;i<2;i++){f=lay(1);body(f,0,L-1);f(L-ct,L-1,-ts,ts-1,'flug');strut(f)}
+  f=lay(3);f(x0,x0+Math.max(1,Math.round(ch*.6)),-w,w-1,dd?'rumpf':'glas');f(L-ct,L-1,-1,0,'flug');strut(f);
+  if(dd){f=lay(1);f(x0,x1,-hs,hs-1,'flug');f(L-ct,L-1,-1,0,'flug');f=lay(1);f(x0,x1,-hs,hs-1,'flug');f(L-ct+1,L-1,-1,0,'flug')}
+  else{f=lay(3);f(L-Math.max(1,ct-1),L-1,-1,0,'flug')}
+  return {L,ls};
+}
+/* Schichten nur aus dem Bestand belegen, danach lose und fehlende Stellen neu legen */
+function lay(sh,cols,seed){
+  const r=rnd(seed),have={...stock},ls=sh.ls.map(l=>({h:l.h,m:l.m,cov:new Map()}));let roots=new Map();
+  const find=b=>{while(roots.get(b)!==b)b=roots.get(b);return b};
+  const link=()=>{roots=new Map();ls.forEach(l=>l.cov.forEach(b=>roots.set(b,b)));for(let i=1;i<ls.length;i++)for(const [k,b] of ls[i].cov){const u=ls[i-1].cov.get(k);if(u){const p=find(b),q=find(u);if(p!==q)roots.set(p,q)}}
+    let g=0,m=0;for(const [b,u] of roots){if(b===u)g++;if(b.m)m++}return m*10+(g-1)*8};
+  const fill=(li,cells,wt)=>{
+    const l=ls[li],kind=l.h===3?'S':'P',nb=[ls[li-1],ls[li+1]],add=[];
+    for(const [x,y] of cells){if(l.cov.has(K(x,y)))continue;
+      const z=l.m.get(K(x,y));let best=null,sc=-1,alt=null,as=-1;
+      for(const t of T){if(t[0]!==kind)continue;
+        for(const [a,b] of t[1]===t[2]?[[t[1],t[2]]]:[[t[1],t[2]],[t[2],t[1]]]){
+          let ok=true;const un=new Set();
+          for(let i=0;i<a&&ok;i++)for(let j=0;j<b;j++){const k=K(x+i,y+j);if(l.m.get(k)!==z||l.cov.has(k)){ok=false;break}for(const n of nb){const u=n&&n.cov.get(k);if(u)un.add(find(u))}}
+          if(!ok)continue;
+          const s=a*b+(un.size>1?un.size*wt:0)+r()*6;
+          if(s>as){as=s;alt=[t,a,b,cols[z][0]]}
+          for(const c of cols[z]){const n=have[id(t,c)];if(n>0){const q=s+Math.min(n,20)*.08+(z==='glas'&&c==='klar'?14:0);if(q>sc){sc=q;best=[t,a,b,c]}}}
+        }}
+      const [t,a,b,c]=best||alt,k=id(t,c),br={x,y,a,b,c,k,m:!best};if(best)have[k]--;add.push(br);roots.set(br,br);
+      for(let i=0;i<a;i++)for(let j=0;j<b;j++){const q=K(x+i,y+j);l.cov.set(q,br);for(const n of nb){const u=n&&n.cov.get(q);if(u&&find(u)!==find(br))roots.set(find(u),find(br))}}
+    }return add};
+  const ord=m=>[...m.keys()].map(U).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  ls.forEach((l,i)=>fill(i,ord(l.m),12));let sc=link();
+  const each=(l,br,f)=>{for(let i=0;i<br.a;i++)for(let j=0;j<br.b;j++)f(K(br.x+i,br.y+j))};
+  const api={get score(){return sc},repair(n){
+    while(n-->0&&sc){
+      const size=new Map();for(const b of roots.keys()){const q=find(b);size.set(q,(size.get(q)||0)+1)}
+      const main=[...size].sort((a,b)=>b[1]-a[1])[0][0],bad=[];ls.forEach((l,i)=>new Set(l.cov.values()).forEach(b=>{if(b.m||find(b)!==main)bad.push([i,b])}));
+      const [bi,bb]=bad[Math.floor(r()*bad.length)],cand=[bi,bi-1,bi+1].filter(i=>ls[i]&&ls[i].h===ls[bi].h||i===bi),li=cand[Math.floor(r()*cand.length)],l=ls[li];
+      const cx=bb.x+Math.floor(r()*bb.a),cy=bb.y+Math.floor(r()*bb.b),R=2+Math.floor(r()*4),out=new Set();
+      for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++){const b=l.cov.get(K(cx+i,cy+j));if(b)out.add(b)}
+      if(!out.size)continue;const m=new Map();
+      out.forEach(b=>{if(!b.m)have[b.k]++;each(l,b,k=>{l.cov.delete(k);m.set(k,1)});roots.delete(b)});link();
+      const order=r()<.5?ord(m).sort((a,b)=>a[1]-b[1]||a[0]-b[0]):ord(m);
+      const add=fill(li,order,12),ns=link();
+      if(ns<=sc)sc=ns;else{add.forEach(b=>{if(!b.m)have[b.k]++;each(l,b,k=>l.cov.delete(k))});out.forEach(b=>{if(!b.m)have[b.k]--;each(l,b,k=>l.cov.set(k,b))});link()}
+    }return api},
+  done(){const miss={},o=ls.map(l=>({h:l.h,cov:l.cov,bricks:[...new Set(l.cov.values())]})),all=o.flatMap(l=>l.bricks);all.forEach(b=>{if(b.m)miss[b.k]=(miss[b.k]||0)+1});
+    return{ls:o,miss,n:all.length,nm:all.filter(b=>b.m).length,groups:new Set(all.map(find)).size,L:sh.L}}};
+  return api;
+}
+function solve(form,cm,mode,seed){
+  const sh=shape(form,cm),opts=[];
+  if(mode==='egal')opts.push({rumpf:SOLID,flug:SOLID,glas:KEYS});
+  else for(const a of mode==='auto'?SOLID:[mode])for(const b of SOLID)opts.push({rumpf:[a],flug:[b],glas:a===b?['klar',a]:['klar',b]});
+  const c=[];for(let i=0;i<(mode==='auto'?1:2);i++)for(const o of opts){const p=lay(sh,o,seed+i*977);if(!p.score)return p.done();c.push(p)}
+  c.sort((a,b)=>a.score-b.score);
+  for(const p of c.slice(0,3))if(!p.repair(200).score)return p.done();
+  return c.sort((a,b)=>a.score-b.score)[0].done();
+}
+/* Zeichnen */
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(h,g,t)=>'rgb('+hex(h).map((v,i)=>Math.round(v+(g[i]-v)*t))+')';
+function fit(cv){const d=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;cv.width=w*d;cv.height=h*d;const g=cv.getContext('2d');g.scale(d,d);return[g,w,h]}
+function draw(cv,p,upto){
+  const [g,W,H]=fit(cv);if(!W||!H||!p)return;
+  const dark=getComputedStyle(document.body).colorScheme.trim()==='dark'||(getComputedStyle(document.body).colorScheme!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),fade=dark&&cv.id==='plan'?[33,30,21]:[246,242,230];
+  const pr=(u,y,z)=>[(y-u)*-.866,(u+y)*.5-z*.4],pts=[];let z=0;
+  for(const l of p.ls){for(const b of l.bricks)for(const q of[[b.x,b.y],[b.x+b.a,b.y+b.b],[b.x,b.y+b.b],[b.x+b.a,b.y]])for(const e of[0,l.h+.6])pts.push(pr(p.L-q[0],q[1],z+e));z+=l.h}
+  const X=pts.map(q=>q[0]),Y=pts.map(q=>q[1]),a=Math.min(...X),b=Math.max(...X),c=Math.min(...Y),d=Math.max(...Y),s=Math.min((W-32)/(b-a),(H-32)/(d-c));
+  const P=(u,y,z)=>{const q=pr(u,y,z);return[(q[0]-(a+b)/2)*s+W/2,(q[1]-(c+d)/2)*s+H/2]};
+  const poly=(q,f)=>{g.beginPath();q.forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v));g.closePath();g.fillStyle=f;g.fill();g.strokeStyle=f;g.lineWidth=.6;g.stroke()};
+  const line=(q,w,m)=>{g.beginPath();g.moveTo(...w);g.lineTo(...q);g.strokeStyle=m?'#e0007a':'rgba(0,0,0,.5)';g.lineWidth=m?2:Math.max(.6,s*.05);g.stroke()};
+  z=0;p.ls.slice(0,upto).forEach((l,li)=>{
+    const old=upto<=p.ls.length&&li<upto-1?.62:0,cs=[...l.cov].map(([k,br])=>{const[x,y]=U(k);return[p.L-1-x,y,br,x]}).sort((m,n)=>m[0]+m[1]-n[0]-n[1]);
+    for(const [u,y,br,x] of cs){
+      const h=C[br.c][1],shd=(t,w)=>{const m=mix(h,w,t);return old?'rgb('+m.match(/\d+/g).map((v,i)=>Math.round(+v+(fade[i]-v)*old))+')':m};
+      const same=(dx,dy)=>l.cov.get(K(x+dx,y+dy)),z1=z+l.h,A=P(u,y,z1),B=P(u+1,y,z1),D=P(u+1,y+1,z1),E=P(u,y+1,z1);
+      if(!same(-1,0)){const q=P(u+1,y,z),w=P(u+1,y+1,z);poly([B,D,w,q],shd(.3,[0,0,0]));line(q,w,br.m);if(same(-0,1)!==br)line(D,w,br.m);if(same(0,-1)!==br)line(B,q,br.m)}
+      if(!same(0,1)){const q=P(u,y+1,z),w=P(u+1,y+1,z);poly([E,D,w,q],shd(.15,[0,0,0]));line(q,w,br.m);if(same(1,0)!==br)line(E,q,br.m);if(same(-1,0)!==br)line(D,w,br.m)}
+      poly([A,B,D,E],shd(.06,[255,255,255]));
+      const o=P(u+.5,y+.5,z1),R=s*.36,rh=s*.17;
+      g.beginPath();g.ellipse(o[0],o[1],R,R*.58,0,0,7);g.fillStyle=shd(.3,[0,0,0]);g.fill();g.fillRect(o[0]-R,o[1]-rh,2*R,rh);
+      g.beginPath();g.ellipse(o[0],o[1]-rh,R,R*.58,0,0,7);g.fillStyle=shd(.18,[255,255,255]);g.fill();g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=.5;g.stroke();
+      if(same(1,0)!==br)line(A,E,br.m);if(same(-1,0)!==br)line(B,D,br.m);if(same(0,-1)!==br)line(A,B,br.m);if(same(0,1)!==br)line(E,D,br.m);
+    }z+=l.h});
+}
+/* Boden mit ausgelegten Teilen */
+function floor(cv,cell,seed,marks,cover){
+  const [g,W,H]=fit(cv);if(!W||!H)return[0,0];const r=rnd(seed);
+  g.fillStyle='#d9c39c';g.fillRect(0,0,W,H);
+  for(let y=0,i=0;y<H;y+=46,i++){g.fillStyle=i%2?'#d3bb92':'#dcc8a3';g.fillRect(0,y,W,46);g.fillStyle='#b99f74';g.fillRect(0,y,W,1);g.fillRect((i*173+60)%W,y,1,46)}
+  const put=[];let n=0,un=0;
+  for(let t=0;t<2500;t++){const k=T[Math.floor(r()*T.length)],a=k[1]*cell,b=k[2]*cell,R=Math.hypot(a,b)/2+5,x=R+r()*(W-2*R),y=R+r()*(H-2*R);
+    if(W<2*R||H<2*R||put.some(q=>Math.hypot(q[0]-x,q[1]-y)<q[2]+R-3))continue;put.push([x,y,R]);
+    const c=KEYS[Math.floor(r()*7)],an=r()*Math.PI,q=r()<.12;
+    g.save();g.translate(x+3,y+4);g.rotate(an);g.fillStyle='#0003';g.fillRect(-b/2,-a/2,b,a);g.restore();
+    g.save();g.translate(x,y);g.rotate(an);g.fillStyle=C[c][1];g.fillRect(-b/2,-a/2,b,a);g.strokeStyle='#0005';g.lineWidth=1;g.strokeRect(-b/2,-a/2,b,a);
+    for(let i=0;i<k[2];i++)for(let j=0;j<k[1];j++){const X=-b/2+(i+.5)*cell,Y=-a/2+(j+.5)*cell;g.fillStyle='#0003';g.beginPath();g.arc(X+1,Y+1.4,cell*.31,0,7);g.fill();g.fillStyle=mix(C[c][1],[255,255,255],.16);g.beginPath();g.arc(X,Y,cell*.31,0,7);g.fill()}
+    if(marks&&(!cover||x<W*cover)){n++;if(q)un++;g.strokeStyle=q?'#c81d13':'#17150f';g.lineWidth=q?3:1.5;g.setLineDash(q?[5,4]:[]);g.strokeRect(-b/2-5,-a/2-5,b+10,a+10)}
+    g.restore();
+    if(q&&marks&&!cover){g.fillStyle='#c81d13';g.beginPath();g.arc(x+R*.6,y-R*.6,9,0,7);g.fill();g.fillStyle='#fff';g.font='700 13px Rubik,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('?',x+R*.6,y-R*.6+1)}
+  }
+  if(cover){g.fillStyle='#17150f99';g.fillRect(W*cover,0,W,H)}
+  return[n,un];
+}
+/* Bedienung */
+const FORMS=[['flug','Eindecker'],['doppel','Doppeldecker'],['segler','Segler']],SZ=[10,15,20,25,30];
+let S={form:'flug',cm:20,mode:'rot',seed:7},plan=null,note='',job=0;
+$('col').innerHTML='<option value="egal">Farbe egal</option><option value="auto">Passend, Farbe frei</option>'+SOLID.map(c=>`<option value="${c}">Rumpf in ${C[c][0]}</option>`).join('');
+$('forms').innerHTML=FORMS.map(f=>`<button data-f="${f[0]}">${f[1]}</button>`).join('');
+$('stock').innerHTML='<tr><th>Teil</th>'+KEYS.map(c=>`<th>${C[c][0]}</th>`).join('')+'</tr>'+T.map(t=>`<tr><th>${nm(id(t,'x')).replace(' ','&nbsp;')}</th>`+KEYS.map(c=>`<td><input type="number" min="0" max="999" id="n-${id(t,c)}" value="${stock[id(t,c)]}" aria-label="${nm(id(t,c))} ${C[c][0]}"></td>`).join('')+'</tr>').join('');
+const list=o=>Object.entries(o).map(([k,n])=>{const c=k.split('-')[1];return`<li><i style="background:${C[c][1]}"></i>${n}× ${nm(k)} ${C[c][0]}</li>`}).join('');
+const stepUI=()=>{const v=+$('step').value,N=plan.ls.length;draw($('plan'),plan,v);$('prev').disabled=v<2;$('next').disabled=v>N;
+  const o={};(v>N?plan.ls:[plan.ls[v-1]]).forEach(l=>l.bricks.forEach(b=>o[b.k]=(o[b.k]||0)+1));$('stepT').textContent=v>N?`Fertig: alle ${plan.n} Teile`:`Schritt ${v} von ${N}`;$('parts').innerHTML=list(o)};
+function run(){
+  plan=solve(S.form,S.cm,S.mode,S.seed);const ok=!plan.nm&&plan.groups===1,len=(plan.L*.8).toFixed(1).replace('.',',');
+  $('verdict').textContent=note||(ok?`Ja, es reicht: ${plan.n} Teile, ${len} cm lang`:plan.nm?`Es reicht nicht ganz: ${plan.nm} von ${plan.n} Teilen fehlen`:`Noch nicht stabil: ${plan.groups-1} lose Gruppe${plan.groups>2?'n':''}`);
+  if(plan.nm)$('detail').innerHTML='Es fehlen (im Plan pink umrandet):<ul class="parts">'+list(plan.miss)+'</ul><span id="hint"></span>';
+  else $('detail').textContent=ok?'Alle Teile sind im Bestand und hängen zusammen.':'«Andere Lösung» versuchen, die Grösse ändern oder mehr lange Platten in den Bestand nehmen.';
+  $('sizes').innerHTML=SZ.map(c=>`<button data-c="${c}" aria-pressed="${c===S.cm}">${c} cm<small>rechnet</small></button>`).join('');
+  const me=++job,todo=[...SZ];let max=0;
+  const one=()=>{if(me!==job)return;const c=todo.shift();if(!c){const h=$('hint');if(h)h.textContent=(max?`Mit diesem Bestand geht es bis ${max} cm. `:'')+(S.mode==='egal'?'':'Oder die Farbe freigeben.');return}
+    const p=c===S.cm?plan:solve(S.form,c,S.mode,S.seed);if(!p.nm&&p.groups===1)max=c;
+    document.querySelector(`[data-c="${c}"] small`).textContent=p.nm?p.nm+' fehlen':p.groups>1?'nicht stabil':'reicht';setTimeout(one,10)};setTimeout(one,30);
+  document.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===S.form));$('col').value=S.mode;
+  $('total').textContent='('+Object.values(stock).reduce((a,b)=>a+b,0)+' Teile)';
+  $('step').max=plan.ls.length+1;$('step').value=plan.ls.length+1;stepUI();
+}
+function parse(){
+  const t=$('wish').value.toLowerCase();note='';
+  if(/auto|haus|schiff|boot|tier|hund|burg|turm|rakete|zug|roboter/.test(t)&&!/flug|flieger|decker|segler/.test(t)){note='Dieser Prototyp kann erst Flugzeuge. Hier ist eines:'}
+  const m=t.match(/(\d+)\s*(cm|zentimeter)/);let cm=m?+m[1]:/klein|mini/.test(t)?10:/gross|groß|riesig/.test(t)?30:null;
+  if(cm)S.cm=SZ.reduce((a,b)=>Math.abs(b-cm)<Math.abs(a-cm)?b:a);
+  if(/doppel/.test(t))S.form='doppel';else if(/segel|segler/.test(t))S.form='segler';else if(/flug|flieger/.test(t))S.form='flug';
+  const c=[['rot','rot'],['blau','blau'],['gelb','gelb'],['wei(ss|ß)','weiss'],['grau','grau'],['schwarz','schwarz']].find(q=>new RegExp(q[0]).test(t));
+  if(/egal|bunt/.test(t))S.mode='egal';else if(c)S.mode=c[1];run();
+}
+$('go').onclick=parse;$('wish').onkeydown=e=>{if(e.key==='Enter')parse()};
+$('other').onclick=()=>{S.seed+=31;note='';run()};
+$('forms').onclick=e=>{const b=e.target.closest('button');if(b){S.form=b.dataset.f;note='';run()}};
+$('sizes').onclick=e=>{const b=e.target.closest('button');if(b){S.cm=+b.dataset.c;note='';run();document.querySelector(`[data-c="${S.cm}"]`).focus()}};
+$('col').onchange=e=>{S.mode=e.target.value;note='';run()};
+$('step').oninput=stepUI;$('prev').onclick=()=>{$('step').value--;stepUI()};$('next').onclick=()=>{$('step').value++;stepUI()};
+$('stock').onchange=e=>{const v=Math.max(0,Math.min(999,Math.round(+e.target.value)||0));e.target.value=v;stock[e.target.id.slice(2)]=v;note='';run()};
+
+$('lv').innerHTML=[['Teilekatalog aufbauen',15,'leicht','Teile, Farben und 3D-Formen sind als Datenbanken vorhanden.'],
+['Wunsch per Sprache verstehen',15,'leicht','Grösse, Farbe und Modellart herauszulesen ist für heutige Sprachmodelle Routine.'],
+['Bauplan Schritt für Schritt zeigen',25,'eher leicht','Steht das Modell als Steinliste fest, folgen Schritte und Teilelisten daraus.'],
+['Häufige Steine erkennen',50,'mittel','Machbar mit rund 150 bis 300 Formen, getrennt liegenden Teilen und gutem Licht. Braucht Training mit echten Fotos.'],
+['Video ohne Doppelzählung',60,'mittel','Der Boden muss zu einer einzigen Karte zusammengesetzt werden. Ein Fotoraster ist der einfachere Anfang.'],
+['Flugzeug aus eigenem Bestand entwerfen',60,'mittel','Mit geprüften Grundformen gut lösbar. Der Rechner oben zeigt das Prinzip.'],
+['Beliebige Wünsche frei bauen',85,'schwer','«Ein Drache mit offenem Maul» wird erkennbar, aber nicht immer schön oder stabil. Dafür sind mehrere Vorschläge und viele Prüfungen nötig.'],
+['Jedes Teil fehlerfrei zählen',98,'unrealistisch','Es gibt sehr viele, teils fast gleiche Formen. Realistisch ist: das meiste automatisch, den Rest mit kurzer Rückfrage.']]
+.map(l=>`<div class="lvl"><h3>${l[0]}</h3><div><div class="bar"><i style="width:${l[1]}%"></i></div><small>${l[2]}</small></div><p>${l[3]}</p></div>`).join('');
+$('st').innerHTML=[['Erkennung messen','Fotos eurer Steine, von Hand gezählt. Vorhandene Dienste und ein erstes eigenes Modell dagegen prüfen. Noch keine fertige App.','Weiter, wenn mindestens 85 % der häufigen Steine in Form und Farbe stimmen. Sonst Foto-Anleitung oder Teileumfang ändern.'],
+['Bestand führen','Web-App: Fotos aufnehmen, Unsicheres bestätigen, Stückliste nach Form und Farbe, von Hand korrigieren, als CSV ausgeben.','300 Teile sind schneller erfasst als von Hand gezählt.'],
+['Flugzeuge bauen','Wunsch per Text oder Sprache, drei Varianten, Grösse, Farbregel, fehlende Teile, Plan Schritt für Schritt.','Kinder bauen fünf Pläne ohne Hilfe nach, und nichts fällt auseinander.'],
+['Video und mehr Modelle','Geführtes 4K-Video in nativer App. Danach Autos, Häuser, Tiere und freie Entwürfe, dazu mehr Teileformen.','Video zählt mindestens so genau wie das Fotoraster aus der zweiten Etappe.']]
+.map(l=>`<div class="st"><h3>${l[0]}</h3><p>${l[1]}</p><p><strong>Test:</strong> ${l[2]}</p></div>`).join('');
+
+const ph3=solve('flug',15,'egal',3),ph4=solve('doppel',15,'blau',5);
+const paint=()=>{const q=floor($('floor'),$('floor').clientWidth<460?11:15,21,true);$('floorT').textContent=`Gezeichnetes Beispiel: ${q[0]} Teile gefunden, bei ${q[1]} fragt die App nach.`;
+  floor($('p1'),10,4,true,.7);
+  {const[g,W,H]=fit($('p2'));if(W){g.fillStyle='#dcc8a3';g.fillRect(0,0,W,H);const s=Math.min(W/6,H/3.6),x=W/2-2*s,y=H/2-s;g.fillStyle='#0003';g.fillRect(x+6,y+8,4*s,2*s);g.fillStyle=C.blau[1];g.fillRect(x,y,4*s,2*s);for(let i=0;i<8;i++){const X=x+(i%4+.5)*s,Y=y+((i>>2)+.5)*s;g.fillStyle='#0004';g.beginPath();g.arc(X+2,Y+3,s*.3,0,7);g.fill();g.fillStyle=mix(C.blau[1],[255,255,255],.2);g.beginPath();g.arc(X,Y,s*.3,0,7);g.fill()}}}
+  draw($('p3'),ph3,99);draw($('p4'),ph4,4);if(plan)stepUI()};
+run();paint();let lastW=innerWidth;const ro=new ResizeObserver(()=>{if(innerWidth!==lastW||!$('plan').width){lastW=innerWidth;paint()}});ro.observe(document.body);
+new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i);addEventListener('input',()=>h?.snapshot(()=>({v:[...document.querySelectorAll('input:not([type=range]),select')].map(e=>[e.id,e.value])})));h?.ready(d=>{d?.v?.forEach(([i,v])=>{const e=$(i);if(e&&e.value!==v){e.value=v;if(i!=='wish')e.dispatchEvent(new Event('change',{bubbles:true}))}})})</script>
+</body></html>
