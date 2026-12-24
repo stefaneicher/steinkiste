@@ -18,6 +18,8 @@ export function stuecke(F, K, w, h, mmProPixel) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[y * w + x]; if (l < 0) continue; const s = o[l]; s.n++; s.p += F[y * w + x]; if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; }
   return o.map((s, i) => ({ ...s, i, p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
+/** Zeigt der Ausschnitt nur eine glatte Fläche? */
+function einfarbig(bild, Hi, r, gain) { const s = entzerre(bild, Hi, r.x - r.w / 2, r.y - r.h / 2, 24, 24, 24 / Math.max(r.w, r.h), gain), g = []; for (let i = 0; i < 576; i++) if ((i % 24) < (24 * r.w) / Math.max(r.w, r.h) && i / 24 < (24 * r.h) / Math.max(r.w, r.h)) g.push((s.d[i] + s.d[i + 576] + s.d[i + 1152]) / 3); g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.9)] - g[Math.floor(g.length * 0.1)] < 0.05 && g[g.length >> 1] > 0.75; }
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
@@ -41,7 +43,7 @@ export class Erkenner {
     const z = 2 / FP, o = [];
     for (const s of stuecke(F, K, w, h, z)) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p };
-      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && Math.max(r.w, r.h) > 150)) continue;
+      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; o.push(r);
     }
