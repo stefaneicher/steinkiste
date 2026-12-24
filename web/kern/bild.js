@@ -67,37 +67,68 @@ function viereck(h) { // Hülle vereinfachen: immer die kürzeste Kante durch Ve
   }
   return h.length === 4 ? h : null;
 }
+/**
+ * Viereck aus den vier stärksten Geraden im Umriss. Ein Teil, das am Blatt liegt, erzeugt nur kurze
+ * Umrissstücke und kann darum – anders als bei der Hülle – keine Ecke verschieben.
+ */
+function geradenViereck(rand) {
+  let P = rand.length > 480 ? rand.filter((_, i) => i % Math.ceil(rand.length / 480) === 0) : rand.slice(), z = 7; const n = P.length, G = [];
+  const zufall = () => (z = (z * 48271) % 2147483647) / 2147483647;
+  while (G.length < 7 && P.length > 12) {
+    let best = null, bz = 0;
+    for (let v = 0; v < 500; v++) {
+      const a = P[(zufall() * P.length) | 0], b = P[(zufall() * P.length) | 0], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 14) continue;
+      let c = 0; for (const k of P) if (Math.abs((k[0] - a[0]) * dy - (k[1] - a[1]) * dx) < l * 0.9) c++; if (c > bz) { bz = c; best = [a, [dx / l, dy / l]]; }
+    }
+    if (!best || bz < Math.max(8, n * 0.03)) break;
+    const [a, u] = best, I = P.filter((k) => Math.abs((k[0] - a[0]) * u[1] - (k[1] - a[1]) * u[0]) < 1.1), sx = I.reduce((s, k) => s + k[0], 0) / I.length, sy = I.reduce((s, k) => s + k[1], 0) / I.length;
+    let xx = 0, xy = 0, yy = 0; for (const k of I) { xx += (k[0] - sx) ** 2; xy += (k[0] - sx) * (k[1] - sy); yy += (k[1] - sy) ** 2; } const w = 0.5 * Math.atan2(2 * xy, xx - yy);
+    G.push({ p: [sx, sy], u: [Math.cos(w), Math.sin(w)], z: bz }); P = P.filter((k) => Math.abs((k[0] - a[0]) * u[1] - (k[1] - a[1]) * u[0]) >= 1.8);
+  }
+  const par = (g, h) => Math.abs(g.u[0] * h.u[0] + g.u[1] * h.u[1]), kreuz = (g, h) => { const D = g.u[0] * h.u[1] - g.u[1] * h.u[0], t = ((h.p[0] - g.p[0]) * h.u[1] - (h.p[1] - g.p[1]) * h.u[0]) / D; return [g.p[0] + t * g.u[0], g.p[1] + t * g.u[1]]; };
+  const paare = []; for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) if (par(G[i], G[j]) > 0.8 && Math.abs((G[j].p[0] - G[i].p[0]) * G[i].u[1] - (G[j].p[1] - G[i].p[1]) * G[i].u[0]) > 20) paare.push([G[i], G[j]]);
+  let gut = null, gz = 0;
+  for (const [a, b] of paare) for (const [c, d] of paare) { if (par(a, c) > 0.75 || par(b, d) > 0.75 || par(a, d) > 0.75 || par(b, c) > 0.75) continue; const v = a.z + b.z + c.z + d.z; if (v > gz) { gz = v; gut = [kreuz(a, c), kreuz(c, b), kreuz(b, d), kreuz(d, a)]; } }
+  if (!gut) return null; let f = 0; for (let i = 0; i < 4; i++) f += gut[i][0] * gut[(i + 1) % 4][1] - gut[(i + 1) % 4][0] * gut[i][1]; return f < 0 ? gut.reverse() : gut;
+}
 /** Sucht das weisse A4-Blatt. Gibt die vier Ecken in Bildpixeln zurück oder null. */
 export function findeA4(bild) {
-  const b = kleiner(bild, 560), n = b.w * b.h, V = new Float32Array(n), S = new Float32Array(n), hist = [];
+  const b = kleiner(bild, 560), n = b.w * b.h, V = new Float32Array(n), S = new Float32Array(n), hist = [], kand = [];
   for (let i = 0; i < n; i++) { const r = b.d[i * 4], g = b.d[i * 4 + 1], c = b.d[i * 4 + 2], mx = Math.max(r, g, c), mn = Math.min(r, g, c); V[i] = mn; S[i] = (mx - mn) / (mx + 1); if (i % 7 === 0) hist.push(mn); }
-  hist.sort((x, y) => x - y); const pz = (q) => hist[Math.floor(q * (hist.length - 1))]; let best = null;
-  const hell = [...new Set([0.45, 0.6, 0.72, 0.82, 0.9, 0.95].map((q) => pz(q)))];
+  hist.sort((x, y) => x - y); const pz = (q) => hist[Math.floor(q * (hist.length - 1))];
+  const u0 = pz(0.4), o0 = pz(0.97), hell = [...new Set([0.45, 0.6, 0.72, 0.82, 0.9].map(pz).concat([1, 2, 3, 4, 5, 6, 7, 8].map((i) => Math.round(u0 + ((o0 - u0) * i) / 9))))].sort((x, y) => x - y).filter((v, i, l) => !i || v - l[i - 1] > 2);
+  const schon = new Set(); // dieselbe Fläche kommt bei vielen Schwellen wieder
   for (const sat of [0.07, 0.12, 0.18, 0.3]) for (const v of hell) {
     if (v < 60) continue; const L = new Uint8Array(n), st = new Int32Array(n);
     for (let i = 0; i < n; i++) L[i] = V[i] >= v && S[i] <= sat ? 1 : 0;
     for (let i = 0; i < n; i++) {
-      if (L[i] !== 1) continue; let top = 0, a = 0, rand = 0; st[top++] = i; L[i] = 2; const lo = new Map(), sum = [0, 0, 0];
+      if (L[i] !== 1) continue; let top = 0, a = 0, rand = 0; st[top++] = i; L[i] = 2; const lo = new Map(), sp = new Map(), sum = [0, 0, 0];
       while (top) {
         const k = st[--top], x = k % b.w, y = (k / b.w) | 0; a++; sum[0] += b.d[k * 4]; sum[1] += b.d[k * 4 + 1]; sum[2] += b.d[k * 4 + 2]; if (!x || !y || x === b.w - 1 || y === b.h - 1) rand++;
         const e = lo.get(y); if (!e) lo.set(y, [x, x]); else { if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
+        const f = sp.get(x); if (!f) sp.set(x, [y, y]); else { if (y < f[0]) f[0] = y; if (y > f[1]) f[1] = y; }
         if (x > 0 && L[k - 1] === 1) { L[k - 1] = 2; st[top++] = k - 1; } if (x < b.w - 1 && L[k + 1] === 1) { L[k + 1] = 2; st[top++] = k + 1; }
         if (y > 0 && L[k - b.w] === 1) { L[k - b.w] = 2; st[top++] = k - b.w; } if (y < b.h - 1 && L[k + b.w] === 1) { L[k + b.w] = 2; st[top++] = k + b.w; }
       }
       if (a < n * 0.006 || a > n * 0.7 || rand > Math.sqrt(a) * 0.25) continue;
+      const kz = i + ':' + Math.round((a / n) * 1500); if (schon.has(kz)) continue; schon.add(kz);
       const p = []; for (const [y, [l, r]] of lo) p.push([l, y], [r + 1, y], [l, y + 1], [r + 1, y + 1]);
-      const h = huelle(p), q = viereck(h); if (!q) continue;
-      const F = flaeche(q), voll = a / F, se = q.map((e, j) => Math.hypot(e[0] - q[(j + 1) % 4][0], e[1] - q[(j + 1) % 4][1])), l1 = (se[0] + se[2]) / 2, l2 = (se[1] + se[3]) / 2, ver = Math.max(l1, l2) / Math.min(l1, l2);
-      const schief = Math.max(Math.abs(se[0] - se[2]) / l1, Math.abs(se[1] - se[3]) / l2); if (voll < 0.86 || ver > 2.4 || schief > 0.55) continue;
-      const hellw = (sum[0] + sum[1] + sum[2]) / 3 / a / 255, punkte = voll * 3 - Math.abs(Math.log(ver / 1.414)) * 2.2 - schief + Math.min(0.5, Math.sqrt(a / n)) + hellw - sat;
-      if (!best || punkte > best.punkte) best = { punkte, q };
+      const rand4 = p; for (const [x, [o, u]] of sp) rand4.push([x + 0.5, o], [x + 0.5, u + 1]);
+      for (const q of [geradenViereck(rand4), viereck(huelle(p))]) {
+        if (!q || q.some((e) => !(e[0] > -b.w && e[1] > -b.h && e[0] < 2 * b.w && e[1] < 2 * b.h))) continue;
+        const F = flaeche(q), voll = a / F, se = q.map((e, j) => Math.hypot(e[0] - q[(j + 1) % 4][0], e[1] - q[(j + 1) % 4][1])), l1 = (se[0] + se[2]) / 2, l2 = (se[1] + se[3]) / 2, ver = Math.max(l1, l2) / Math.min(l1, l2);
+        const schief = Math.max(Math.abs(se[0] - se[2]) / l1, Math.abs(se[1] - se[3]) / l2); if (voll < 0.82 || voll > 1.2 || ver > 2.4 || schief > 0.55) continue;
+        const hellw = (sum[0] + sum[1] + sum[2]) / 3 / a / 255, punkte = 3 - Math.abs(1 - voll) * 3 - Math.abs(Math.log(ver / 1.414)) * 2.2 - schief + Math.min(0.5, Math.sqrt(a / n)) + hellw - sat; if (punkte > 1.9) kand.push({ punkte, q });
+      }
     }
   }
-  if (!best || best.punkte < 2.3) return null;
-  return verfeinere(bild, best.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3);
+  // Die Helligkeitsschwelle kann das Blatt im Schatten anschneiden. Darum zählt, wo ringsum eine echte Kante liegt.
+  kand.sort((a, b2) => b2.punkte - a.punkte); const wahl = []; for (const k of kand) if (wahl.length < 14 && !wahl.some((o) => o.q.every((p, i) => Math.hypot(p[0] - k.q[i][0], p[1] - k.q[i][1]) < 1.5))) wahl.push(k);
+  let gut = null; for (const k of wahl) { const halt = [], e = verfeinere(bild, k.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3, halt), wert = k.punkte + 2.5 * Math.min(...halt) + halt.reduce((s, v) => s + v, 0) / 4; if (!gut || wert > gut.wert) gut = { wert, e, halt }; }
+  return gut && gut.wert > 3 ? gut.e : null;
 }
 /** Blattkanten in voller Auflösung nachmessen. */
-export function verfeinere(b, ecken, w) {
+export function verfeinere(b, ecken, w, halt = []) {
   const hell = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= b.w || y >= b.h) return -1; const k = (y * b.w + x) * 4; return Math.min(b.d[k], b.d[k + 1], b.d[k + 2]); };
   const mx = ecken.reduce((s, e) => s + e[0], 0) / 4, my = ecken.reduce((s, e) => s + e[1], 0) / 4, linien = [];
   for (let i = 0; i < 4; i++) {
@@ -108,9 +139,14 @@ export function verfeinere(b, ecken, w) {
       for (let o = -w; o <= w; o += 0.5) { let g = 0, ok = true; for (const e of [1, 2, 3]) { const a = hell(x + nx * (o - e), y + ny * (o - e)), c = hell(x + nx * (o + e), y + ny * (o + e)); if (a < 0 || c < 0) ok = false; g += a - c; } if (ok && g / 3 > bg) { bg = g / 3; bo = o; } }
       if (bo !== null) pk.push([x + nx * bo, y + ny * bo]);
     }
-    let g = null;
-    if (pk.length >= 8) { let bz = 0; for (let a = 0; a < pk.length; a++) for (let c = a + 5; c < pk.length; c++) { const dx = pk[c][0] - pk[a][0], dy = pk[c][1] - pk[a][1], l = Math.hypot(dx, dy); let z = 0; for (const k of pk) if (Math.abs((k[0] - pk[a][0]) * dy - (k[1] - pk[a][1]) * dx) / l < 1.5) z++; if (z > bz) { bz = z; g = [pk[a], pk[c]]; } } if (bz < pk.length * 0.4) g = null; }
-    linien.push(g || [p, q]);
+    // Gerade mit den meisten Kantenpunkten; an beiden Enden darf sie nicht weiter als das Suchband von der groben Kante weg
+    let g = null, bz = 0; const ab = (x) => (x[0] - p[0]) * nx + (x[1] - p[1]) * ny, an = (x) => ((x[0] - p[0]) * (q[0] - p[0]) + (x[1] - p[1]) * (q[1] - p[1])) / L, P = pk.map((k) => [an(k), ab(k)]);
+    for (let a = 0; a < P.length; a++) for (let c = a + 1; c < P.length; c++) { const d = P[c][0] - P[a][0]; if (d < L * 0.25) continue; const m = (P[c][1] - P[a][1]) / d, n = P[a][1] - m * P[a][0]; if (Math.abs(n) > w || Math.abs(n + m * L) > w) continue; let z = 0; for (const k of P) if (Math.abs(k[1] - n - m * k[0]) < 1.5) z++; if (z > bz) { bz = z; g = [m, n]; } }
+    if (bz < 8 || bz < P.length * 0.4) g = null;
+    else { // Ausgleichsgerade durch die passenden Punkte
+      const I = P.filter((k) => Math.abs(k[1] - g[1] - g[0] * k[0]) < 1.5), sx = I.reduce((s, k) => s + k[0], 0) / I.length, sy = I.reduce((s, k) => s + k[1], 0) / I.length, m = I.reduce((s, k) => s + (k[0] - sx) * (k[1] - sy), 0) / I.reduce((s, k) => s + (k[0] - sx) ** 2, 0), n = sy - m * sx, pt = (t) => [p[0] + (t * (q[0] - p[0])) / L + nx * (n + m * t), p[1] + (t * (q[1] - p[1])) / L + ny * (n + m * t)]; g = [pt(0), pt(L)];
+    }
+    halt.push(g ? bz / 45 : 0); linien.push(g || [p, q]);
   }
   const o = [];
   for (let i = 0; i < 4; i++) { const [a, b2] = linien[(i + 3) % 4], [c, d] = linien[i], D = (b2[0] - a[0]) * (d[1] - c[1]) - (b2[1] - a[1]) * (d[0] - c[0]); if (Math.abs(D) < 1e-6) return ecken; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / D, s = [a[0] + t * (b2[0] - a[0]), a[1] + t * (b2[1] - a[1])]; o.push(Math.hypot(s[0] - ecken[i][0], s[1] - ecken[i][1]) < w * 3 ? s : ecken[i]); }
@@ -141,14 +177,14 @@ export function entzerre(b, Hi, x0, y0, w, h, p, gain = [1, 1, 1]) {
   const o = new Float32Array(3 * w * h), g = new Uint8Array(w * h), n = w * h;
   const ds = dichte(Hi, x0 + w / p / 2, y0 + h / p / 2) / p, k = Math.max(1, Math.min(6, Math.round(ds))), G = gain.map((v) => v / 255 / (k * k)); // Mittelung beim Verkleinern
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let r = 0, q = 0, c = 0, ok = true;
+    let r = 0, q = 0, c = 0, ok = true; const aus = [0, 0];
     for (let j = 0; j < k && ok; j++) for (let i = 0; i < k; i++) {
       const X = x0 + (x + (i + 0.5) / k) / p, Y = y0 + (y + (j + 0.5) / k) / p, W = Hi[6] * X + Hi[7] * Y + Hi[8], u = (Hi[0] * X + Hi[1] * Y + Hi[2]) / W - 0.5, v = (Hi[3] * X + Hi[4] * Y + Hi[5]) / W - 0.5;
-      if (!(u >= 0 && v >= 0 && u < b.w - 1 && v < b.h - 1)) { ok = false; break; }
+      if (!(u >= 0 && v >= 0 && u < b.w - 1 && v < b.h - 1)) { ok = false; aus[0] = u; aus[1] = v; break; }
       const ui = u | 0, vi = v | 0, a = u - ui, e = v - vi, z = (vi * b.w + ui) * 4, z2 = z + b.w * 4, w0 = (1 - a) * (1 - e), w1 = a * (1 - e), w2 = (1 - a) * e, w3 = a * e;
       r += b.d[z] * w0 + b.d[z + 4] * w1 + b.d[z2] * w2 + b.d[z2 + 4] * w3; q += b.d[z + 1] * w0 + b.d[z + 5] * w1 + b.d[z2 + 1] * w2 + b.d[z2 + 5] * w3; c += b.d[z + 2] * w0 + b.d[z + 6] * w1 + b.d[z2 + 2] * w2 + b.d[z2 + 6] * w3;
     }
-    const t = y * w + x; if (ok) { g[t] = 1; o[t] = Math.min(1, r * G[0]); o[t + n] = Math.min(1, q * G[1]); o[t + 2 * n] = Math.min(1, c * G[2]); } else { o[t] = o[t + n] = o[t + 2 * n] = 0.6; }
+    const t = y * w + x; if (ok) { g[t] = 1; o[t] = Math.min(1, r * G[0]); o[t + n] = Math.min(1, q * G[1]); o[t + 2 * n] = Math.min(1, c * G[2]); } else { const z = (Math.max(0, Math.min(b.h - 1, Math.round(aus[1]))) * b.w + Math.max(0, Math.min(b.w - 1, Math.round(aus[0])))) * 4; for (let j = 0; j < 3; j++) o[t + j * n] = Math.min(1, ((b.d[z + j] || 0) * gain[j]) / 255); } // Rand fortsetzen, sonst sieht der Finder dort eine Kante
   }
   return { w, h, d: o, ok: g };
 }
