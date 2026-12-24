@@ -1,0 +1,97 @@
+/** Erfassen: Bild oder Video wählen, auswerten, unsichere Teile bestätigen, in die Kiste buchen. */
+import { $, el, Z, rechne, brichAb, melde, dialog, zu, teilbild, flaeche, farbreihe, teilwahl, sichere, setteile } from './hilf.js';
+const teile = ['start', 'lauf', 'ecken', 'ergebnis']; let E = null, laufnr = 0;
+const zeige = (was) => { for (const t of teile) $('e-' + t).hidden = t !== was; if (was === 'start') zeichneStart(); window.scrollTo(0, 0); };
+const lauf = (text, wert) => { $('e-was').textContent = text; if (wert != null) $('e-balken').value = wert; };
+const sicher = (t) => t.vorschlaege[0].p > 0.62 && t.pFarbe > 0.5;
+
+async function bildAusDatei(datei, max = 4096) {
+  const b = await createImageBitmap(datei, { imageOrientation: 'from-image' }), f = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * f); c.height = Math.round(b.height * f); const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close?.(); const d = g.getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, d: d.data };
+}
+export async function verarbeite(dateien) {
+  dateien = [...dateien]; if (!dateien.length) return; const n = ++laufnr; zeige('lauf'); lauf('Bilder öffnen', 0); $('e-dazu').textContent = 'Beim ersten Mal lädt die Erkennung etwa 25 MB.';
+  try {
+    const vid = dateien.find((d) => d.type.startsWith('video/')), t = performance.now(); let r;
+    if (vid) r = await verarbeiteVideo(vid, n); else { const bilder = []; for (const d of dateien.slice(0, 12)) bilder.push(await bildAusDatei(d)); r = await rechne('foto', { bilder }, lauf); while (r.ohneBlatt && n === laufnr) { const ecken = r.ecken || []; for (const i of r.ohneBlatt) { const e = await frageEcken(bilder[i]); if (!e) { zeige('start'); return; } ecken[i] = e; } zeige('lauf'); r = await rechne('foto', { bilder, ecken }, lauf); } }
+    if (n !== laufnr || !r) return; if (!r.teile) { zeige('start'); melde('In diesem Video war nichts zu erkennen.'); return; }
+    E = { ...r, ms: performance.now() - t, set: null }; for (const x of E.teile) stand(x); zeigeErgebnis();
+  } catch (e) { if (n !== laufnr) return; zeige('start'); if (e.message !== 'abgebrochen') melde(/decode|InvalidState|source image/i.test(e.message + e.name) ? 'Diese Datei lässt sich nicht öffnen. Versuch JPEG, PNG oder MP4.' : 'Das hat nicht geklappt: ' + e.message); }
+}
+function stand(x) { x.form = x.vorschlaege[0].form; x.farbeWahl = x.farbe; x.art = x.gruppe > 0.5 ? 'gruppe' : sicher(x) ? 'sicher' : 'offen'; }
+
+async function verarbeiteVideo(datei, n) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(datei);
+  try {
+    await new Promise((g, s) => { v.onloadeddata = g; v.onerror = () => s(new Error('Dieses Video lässt sich hier nicht abspielen.')); });
+    if (!isFinite(v.duration)) { v.currentTime = 1e7; await new Promise((g) => { v.onseeked = g; setTimeout(g, 3000); }); }
+    const D = Math.min(v.duration, 180), dt = Math.max(0.2, D / 260), f = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * f); c.height = Math.round(v.videoHeight * f); const g = c.getContext('2d', { willReadFrequently: true });
+    await rechne('videostart'); let verloren = 0;
+    for (let t = 0.05; t < D; t += dt) {
+      if (n !== laufnr) return null; await new Promise((ok) => { let e = false; const f = () => { if (!e) { e = true; ok(); } }; v.onseeked = f; setTimeout(f, 2500); v.currentTime = t; });
+      g.drawImage(v, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height), r = await rechne('videobild', { bild: { w: c.width, h: c.height, d: d.data }, t }, null, [d.data.buffer]); if (r.verloren) verloren = r.verloren; lauf('Video ansehen', t / D);
+    }
+    let r = await rechne('videoende', {}, lauf); if (r.ohneBlatt) { const e = await frageEcken(r.bild); if (!e) return null; zeige('lauf'); r = await rechne('videoende', { ecken: e }, lauf); }
+    if (verloren > 8) r.warnung = 'Bei einigen Stellen war das Video zu schnell oder unscharf. Film sie noch einmal langsamer.'; return r;
+  } finally { URL.revokeObjectURL(v.src); }
+}
+
+/** Vier Ecken von Hand setzen. */
+function frageEcken(bild) {
+  zeige('ecken'); const c = $('e-eckbild'), q = document.createElement('canvas'), k = Math.min(1, 1400 / Math.max(bild.w, bild.h)); q.width = bild.w; q.height = bild.h; q.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bild.d), bild.w, bild.h), 0, 0); c.width = bild.w * k; c.height = bild.h * k; const g = c.getContext('2d'), P = [[0.35, 0.35], [0.65, 0.35], [0.65, 0.68], [0.35, 0.68]].map(([x, y]) => [x * bild.w, y * bild.h]); let zieh = -1;
+  const mal = () => { g.drawImage(q, 0, 0, c.width, c.height); g.lineWidth = 3; g.strokeStyle = '#ffcf1a'; g.beginPath(); P.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0] * k, p[1] * k)); g.closePath(); g.stroke(); const R = (c.width / c.clientWidth) * 15; for (const p of P) { g.beginPath(); g.arc(p[0] * k, p[1] * k, R, 0, 7); g.fillStyle = '#ffcf1acc'; g.fill(); g.strokeStyle = '#17150f'; g.stroke(); g.beginPath(); g.arc(p[0] * k, p[1] * k, 3, 0, 7); g.fillStyle = '#17150f'; g.fill(); } }; mal();
+  const ort = (e) => { const r = c.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * bild.w, ((e.clientY - r.top) / r.height) * bild.h]; };
+  c.onpointerdown = (e) => { const o = ort(e); let b = 1e18; P.forEach((p, i) => { const d = (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2; if (d < b) { b = d; zieh = i; } }); c.setPointerCapture(e.pointerId); }; c.onpointermove = (e) => { if (zieh >= 0) { P[zieh] = ort(e); mal(); } }; c.onpointerup = c.onpointercancel = () => { zieh = -1; };
+  return new Promise((gut) => { $('e-eckok').onclick = () => gut(P.map((p) => [...p])); $('e-ecknein').onclick = () => gut(null); });
+}
+
+const F = { sicher: '#1fae5a', offen: '#ffb300', gruppe: '#e0007a' };
+function zeichneKarte(aktiv) {
+  const c = $('e-karte'), k = E.karte; if (!E.flaeche) { E.flaeche = document.createElement('canvas'); E.flaeche.width = k.w; E.flaeche.height = k.h; E.flaeche.getContext('2d').putImageData(new ImageData(k.d, k.w, k.h), 0, 0); }
+  c.width = k.w; c.height = k.h; const g = c.getContext('2d'); g.drawImage(E.flaeche, 0, 0); const lw = Math.max(2, k.w / 420);
+  for (const t of E.teile) { if (t.art === 'weg') continue; g.lineWidth = t === aktiv ? lw * 2.4 : lw; g.strokeStyle = F[t.art]; const x = (t.x - k.x0 - t.w / 2 - 2) * k.p, y = (t.y - k.y0 - t.h / 2 - 2) * k.p; g.strokeRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); if (t === aktiv) { g.fillStyle = '#ffcf1a44'; g.fillRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); } }
+}
+const fotobild = (t) => { const c = el('canvas', { width: 112, height: 112, role: 'img', 'aria-label': 'Ausschnitt aus deinem Bild' }); c.getContext('2d').putImageData(new ImageData(t.bild, 112, 112), 0, 0); return c; };
+function frage(t) {
+  const f = $('e-frage'); f.replaceChildren(); if (!t) return; let wahl = t.form, farbe = t.farbeWahl; const offen = E.teile.filter((x) => x.art === 'offen').length;
+  const neu = () => {
+    const top = t.vorschlaege.slice(0, 4), l = top.some((v) => v.form === wahl) ? top : [{ form: wahl }, ...top.slice(0, 3)];
+    f.replaceChildren(el('div', { class: 'frage' }, fotobild(t), el('div', {}, el('h2', {}, t.art === 'gruppe' ? 'Mehrere Teile zusammen' : 'Was ist das?'), el('p', {}, t.art === 'gruppe' ? 'Das sieht zusammengesteckt aus. Trenn es und mach noch ein Foto, oder wähle das Teil selbst.' : t.art === 'offen' ? (offen === 1 ? 'Noch 1 Teil zu prüfen.' : `Noch ${offen} Teile zu prüfen.`) : 'Stimmt etwas nicht? Wähle es hier richtig.'))),
+      el('div', { class: 'wahl' }, l.map((v) => el('button', { 'aria-pressed': String(v.form === wahl), onclick: () => { wahl = v.form; neu(); } }, teilbild(v.form, farbe), Z.kat.form(v.form).name))),
+      farbreihe(farbe, (i) => { farbe = i; neu(); }, farbwahl(t, wahl, farbe)),
+      el('div', { class: 'reihe', stil: 'margin:16px 0 0' }, el('button', { class: 'haupt', onclick: () => { t.form = wahl; t.farbeWahl = farbe; t.art = 'sicher'; t.vonHand = true; weiter(); } }, 'Stimmt'), el('button', { onclick: () => teilwahl('Welches Teil ist es?', (a, b) => { wahl = a; farbe = b; neu(); }, { farbe }) }, 'Anderes Teil'), el('button', { onclick: () => { t.art = 'weg'; weiter(); } }, 'Kein Teil'), t.art !== 'gruppe' ? el('button', { onclick: () => { t.art = 'gruppe'; weiter(); } }, 'Sind mehrere') : null));
+  }; neu(); zeichneKarte(t);
+}
+const farbwahl = (t, form, farbe) => { const l = Z.kat.form(form).farben.map((c) => Z.kat.farbNachId.get(c)).filter((c) => c !== undefined), rgb = (i) => [0, 2, 4].map((k) => parseInt(Z.kat.farbe(i).rgb.slice(k, k + 2), 16)), a = rgb(t.farbe), d = (i) => Math.hypot(...rgb(i).map((v, j) => v - a[j])); return [...new Set([farbe, t.farbe, ...l.sort((x, y) => d(x) - d(y))])].slice(0, 12); };
+function weiter() { liste(); const n = E.teile.find((t) => t.art === 'offen'); frage(n); if (!n) zeichneKarte(); }
+function zaehlung() { const m = new Map(); for (const t of E.teile) if (t.art === 'sicher' || t.art === 'offen') { const k = t.form + '|' + t.farbeWahl; if (!m.has(k)) m.set(k, { form: t.form, farbe: t.farbeWahl, n: 0, t: [] }); const e = m.get(k); e.n++; e.t.push(t); } return [...m.values()].sort((a, b) => b.n - a.n || a.form - b.form); }
+function liste() {
+  const z = zaehlung(), n = z.reduce((s, t) => s + t.n, 0), g = E.teile.filter((t) => t.art === 'gruppe').length, o = E.teile.filter((t) => t.art === 'offen').length;
+  $('e-titel').textContent = n === 1 ? '1 Teil gefunden' : `${n} Teile gefunden`; $('e-info').textContent = [o ? `${o} davon bitte prüfen.` : 'Alles geprüft.', g ? (g === 1 ? '1 Stück ist zusammengesteckt und zählt nicht mit.' : `${g} Stücke sind zusammengesteckt und zählen nicht mit.`) : '', E.warnung || '', 'Tippe im Bild auf ein Teil, um es zu ändern.'].filter(Boolean).join(' ');
+  $('e-listentitel').textContent = n ? 'Stückliste' : ''; $('e-liste').replaceChildren(...z.map((t) => el('button', { class: 'teil', onclick: () => { frage(t.t[0]); $('e-frage').scrollIntoView({ block: 'nearest' }); } }, teilbild(t.form, t.farbe), el('p', {}, Z.kat.form(t.form).name, el('small', {}, Z.kat.farbe(t.farbe).name + (t.t.some((x) => x.art === 'offen') ? ', unsicher' : ''))), el('div', { class: 'menge' }, el('b', {}, t.n + ' ×')))));
+  $('e-buchen').textContent = n === 1 ? '1 Teil in die Kiste legen' : `${n} Teile in die Kiste legen`; $('e-buchen').disabled = $('e-ersetzen').disabled = !n;
+}
+function zeigeErgebnis() { zeige('ergebnis'); $('e-setinfo').textContent = ''; liste(); zeichneKarte(); const o = E.teile.find((t) => t.art === 'offen'); frage(o); if (!E.teile.length) { $('e-info').textContent = 'Ich habe keine Teile gefunden. Geh näher heran und sorge für gutes Licht.'; } }
+function buche(ersetzen) {
+  const l = zaehlung().map(({ form, farbe, n }) => ({ form, farbe, n })); if (ersetzen) { const alt = Z.bestand.liste().map((t) => ({ ...t, n: -t.n })), m = new Map(); for (const t of [...alt, ...l]) { const k = t.form + '|' + t.farbe; m.set(k, { ...t, n: (m.get(k)?.n || 0) + t.n }); } Z.bestand.buche([...m.values()].filter((t) => t.n), 'Neu gezählt'); } else Z.bestand.buche(l, 'Erfasst');
+  sichere(); E = null; zeige('start'); window.dispatchEvent(new Event('bestand')); location.hash = 'kiste'; melde('In der Kiste.', 'Rückgängig', () => { Z.bestand.zurueck(); sichere(); window.dispatchEvent(new Event('bestand')); });
+}
+
+/** Startbild: Boden, Blatt und gezeichnete Teile. */
+export function zeichneStart() {
+  const c = $('e-bild'); if (!c.clientWidth || !Z.kat) return; const [g, W, H] = flaeche(c); let s = 5; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  g.fillStyle = '#d9b98c'; g.fillRect(0, 0, W, H); for (let y = 0, i = 0; y < H; y += H / 6, i++) { g.fillStyle = ['#d3b081', '#ddbf94', '#cfa977'][i % 3]; g.fillRect(0, y, W, H / 6 - 1); g.strokeStyle = '#b08a5a55'; g.lineWidth = 1; for (let k = 0; k < 5; k++) { const v = y + r() * H / 6; g.beginPath(); g.moveTo(0, v); g.bezierCurveTo(W * 0.3, v + r() * 8 - 4, W * 0.7, v + r() * 8 - 4, W, v); g.stroke(); } g.fillStyle = '#a07c4e'; g.fillRect(r() * W, y, 1.5, H / 6); }
+  const bw = Math.min(W * 0.24, H * 0.48), bh = bw * 1.414; g.save(); g.translate(W * 0.76, H * 0.55); g.rotate(0.09); g.fillStyle = '#0003'; g.fillRect(-bw / 2 + 4, -bh / 2 + 5, bw, bh); g.fillStyle = '#fbfbf8'; g.fillRect(-bw / 2, -bh / 2, bw, bh); g.fillStyle = '#8a867a'; g.font = '500 15px Rubik,sans-serif'; g.textAlign = 'center'; g.fillText('A4', 0, 5); g.restore();
+  const farben = ['Rot', 'Blau', 'Gelb', 'Weiss', 'Grün', 'Schwarz', 'Orange', 'Hellgrau', 'Azurblau'].map((n) => Z.kat.farben.find((f) => f.name === n).i), P = []; for (let v = 0; v < 700 && P.length < 34; v++) { const q = 30 + r() * 28, x = q * 0.6 + r() * (W - q * 1.2), y = q * 0.6 + r() * (H - q * 1.2); if (Math.abs(x - W * 0.76) < bw / 2 + q * 0.7 && Math.abs(y - H * 0.55) < bh / 2 + q * 0.7) continue; if (P.some((p) => Math.hypot(p.x - x, p.y - y) < (p.q + q) * 0.55)) continue; P.push({ x, y, q, form: Math.floor(r() * r() * 190), f: farben[Math.floor(r() * farben.length)], d: r() * 6.28 }); }
+  const mal = () => { for (const p of P) { g.save(); g.translate(p.x, p.y); g.fillStyle = '#0000002e'; g.beginPath(); g.ellipse(p.q * 0.08, p.q * 0.2, p.q * 0.5, p.q * 0.26, 0, 0, 7); g.fill(); g.rotate(Math.sin(p.d) * 0.35); g.drawImage(p.c, -p.q / 2, -p.q / 2, p.q, p.q); g.restore(); } }; for (const p of P) p.c = teilbild(p.form, p.f); setTimeout(mal, 60); if (!zeichneStart.da) { zeichneStart.da = true; setTimeout(zeichneStart, 700); }
+}
+export function start() {
+  for (const id of ['e-kamera', 'e-video', 'e-datei']) $(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; verarbeite(f); });
+  $('e-beispiel').onclick = async () => { try { const r = await fetch('daten/beispiel.jpg'); if (!r.ok) throw 0; verarbeite([new File([await r.blob()], 'beispiel.jpg', { type: 'image/jpeg' })]); } catch { melde('Das Beispielbild fehlt in dieser Fassung.'); } };
+  $('e-abbruch').onclick = () => { laufnr++; brichAb(); zeige('start'); };
+  $('e-karte').onclick = (e) => { const r = $('e-karte').getBoundingClientRect(), k = E.karte, x = ((e.clientX - r.left) / r.width) * k.w / k.p + k.x0, y = ((e.clientY - r.top) / r.height) * k.h / k.p + k.y0, t = E.teile.filter((q) => q.art !== 'weg' && Math.abs(q.x - x) < q.w / 2 + 5 && Math.abs(q.y - y) < q.h / 2 + 5).sort((a, b) => a.w * a.h - b.w * b.h)[0]; if (t) { frage(t); $('e-frage').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
+  $('e-setok').onclick = async () => { const i = $('e-setinfo'); try { const s = await setteile($('e-set').value); if (!s) { i.textContent = 'Dieses Set kenne ich nicht.'; return; } i.textContent = `${s.name} (${s.jahr})`; const r = await rechne('neudeuten', { setTeile: s.teile.map((t) => [t.form + '|' + t.farbe, t.n]) }); const alt = new Map(E.teile.filter((t) => t.vonHand || t.art === 'weg').map((t) => [t.i, t])); E.teile = r.teile.map((t) => { if (alt.has(t.i)) return alt.get(t.i); stand(t); return t; }); weiter(); } catch (e) { i.textContent = e.message; } };
+  $('e-buchen').onclick = () => { const o = E.teile.filter((t) => t.art === 'offen').length; if (!o) return buche(false); dialog(el('h2', {}, `${o} Teile sind noch unsicher`), el('p', {}, 'Du kannst sie jetzt prüfen oder mit dem besten Vorschlag übernehmen.'), el('div', { class: 'reihe' }, el('button', { class: 'haupt', onclick: () => { zu(); weiter(); } }, 'Prüfen'), el('button', { onclick: () => { zu(); buche(false); } }, 'Trotzdem übernehmen'))); };
+  $('e-ersetzen').onclick = () => { if (!Z.bestand.summe()) return buche(true); dialog(el('h2', {}, 'Kiste ersetzen?'), el('p', {}, `Bisher sind ${Z.bestand.summe()} Teile drin. Danach gilt nur noch diese Zählung. Du kannst es rückgängig machen.`), el('div', { class: 'reihe' }, el('button', { class: 'haupt', onclick: () => { zu(); buche(true); } }, 'Ersetzen'), el('button', { onclick: zu }, 'Abbrechen'))); };
+  $('e-verwerfen').onclick = () => { E = null; zeige('start'); };
+  addEventListener('resize', () => { if (!$('e-start').hidden && !$('s-erfassen').hidden) zeichneStart(); });
+}

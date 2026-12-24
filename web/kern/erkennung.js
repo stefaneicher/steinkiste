@@ -1,0 +1,93 @@
+/**
+ * Erkennung: Finder (wo liegen Teile?) und Namensgeber (was ist es?).
+ * Die ONNX-Laufzeit wird hineingereicht, damit derselbe Kern im Browser, in der App und in Tests läuft.
+ */
+import { abb, umkehr, entzerre, bereich, dichte } from './bild.js';
+export const FP = 1.6, KACHEL = 320, SCHRITT = 256, AUS = 112, GRUPPE = 1000, LEER = 1001;
+
+const sig = (x) => 1 / (1 + Math.exp(-x));
+/** Stücke aus der Teilwahrscheinlichkeit: Kerne trennen, dann in die Fläche wachsen lassen. */
+export function stuecke(F, K, w, h, mmProPixel) {
+  const L = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h); let n = 0, ende = 0;
+  const N = (k, f) => { const x = k % w; if (x > 0) f(k - 1); if (x < w - 1) f(k + 1); if (k >= w) f(k - w); if (k < w * h - w) f(k + w); };
+  const flut = (start, an) => { let a = ende; q[ende++] = start; L[start] = n; while (a < ende) N(q[a++], (j) => { if (L[j] < 0 && an(j)) { L[j] = n; q[ende++] = j; } }); n++; };
+  for (let i = 0; i < w * h; i++) if (L[i] < 0 && K[i] > 0.5) flut(i, (j) => K[j] > 0.5);
+  for (let a = 0; a < ende; a++) N(q[a], (j) => { if (L[j] < 0 && F[j] > 0.5) { L[j] = L[q[a]]; q[ende++] = j; } }); // alle Kerne wachsen gleich schnell
+  for (let i = 0; i < w * h; i++) if (L[i] < 0 && F[i] > 0.6) flut(i, (j) => F[j] > 0.5);
+  const o = Array.from({ length: n }, () => ({ n: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1, p: 0, rand: false }));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[y * w + x]; if (l < 0) continue; const s = o[l]; s.n++; s.p += F[y * w + x]; if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; }
+  return o.map((s, i) => ({ ...s, i, p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
+}
+export class Erkenner {
+  /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
+  constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
+  /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null } = {}) {
+    const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
+    const m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * FP) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * FP) / 32) * 32, w = W / 2, h = HH / 2;
+    const F = new Float32Array(w * h), K = new Float32Array(w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
+    for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
+    let fertig = 0; const R = (KACHEL - SCHRITT) / 4;
+    for (const [tx, ty] of T) {
+      const s = entzerre(bild, Hi, x0 + tx / FP, y0 + ty / FP, KACHEL, KACHEL, FP, gain); let gut = 0; for (const v of s.ok) gut += v; melde(++fertig / T.length);
+      if (gut < KACHEL * KACHEL * 0.02) continue;
+      const e = await this.finder.run({ bild: new this.ort.Tensor('float32', s.d, [1, 3, KACHEL, KACHEL]) }), a = e.karte.data, k = KACHEL / 2;
+      for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
+        const gx = tx / 2 + x, gy = ty / 2 + y; if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
+        if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + KACHEL < W) || (y >= k - R && ty + KACHEL < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
+        if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; K[g] = sig(a[k * k + y * k + x]); }
+      }
+    }
+    const z = 2 / FP, o = [];
+    for (const s of stuecke(F, K, w, h, z)) {
+      const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p };
+      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && Math.max(r.w, r.h) > 150)) continue;
+      const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
+      r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; o.push(r);
+    }
+    return { stuecke: o, feld: B, karte: { F, K, w, h, x0, y0, z } };
+  }
+  ausschnitt(bild, Hi, r, gain, faktor = 1.2) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, AUS, AUS, AUS / q, gain), mm: q }; }
+  /** Benennt gefundene Stücke; schreibt rohe Bewertungen r.lk, r.lf hinein. drehungen 1..4 mittelt mehrere Lagen. */
+  async benenne(bild, H, liste, { gain = [1, 1, 1], drehungen = 2, melde = () => {} } = {}) {
+    const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = []; for (const r of liste) for (let d = 0; d < drehungen; d++) auftr.push([r, d]);
+    for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
+    for (let i = 0; i < auftr.length; i += 8) {
+      const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length);
+      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
+      const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
+      t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
+    }
+    return liste;
+  }
+  /**
+   * Bewertungen → Vorschläge. setTeile: optional Map «form|farbe» → Anzahl eines liegenden Sets.
+   * Häufige Teile und wirklich existierende Farbkombinationen werden bevorzugt.
+   */
+  deute(r, { setTeile = null, haeufig = 0.3 } = {}) {
+    const nk = GRUPPE, z = new Float64Array(1002); let m = -1e9; const setF = setTeile && new Set([...setTeile.keys()].map((k) => +k.split('|')[0])), mitte = this.lg.reduce((a, b) => a + b, 0) / nk;
+    for (let i = 0; i < 1002; i++) { z[i] = r.lk[i] + (i < nk ? haeufig * (this.lg[i] - mitte) + (setF && setF.has(i) ? 3 : 0) : 0); if (z[i] > m) m = z[i]; }
+    let s = 0; for (let i = 0; i < 1002; i++) { z[i] = Math.exp(z[i] - m); s += z[i]; } for (let i = 0; i < 1002; i++) z[i] /= s;
+    let fm = Math.max(...r.lf), fs = 0; const pf = Array.from(r.lf, (v) => { const e = Math.exp(v - fm); fs += e; return e; }).map((v) => v / fs), fo = pf.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]).slice(0, 8);
+    const top = []; for (let i = 0; i < nk; i++) top.push(i); top.sort((a, b) => z[b] - z[a]); const kom = []; let su = 0;
+    for (const i of top.slice(0, 12)) { const da = new Set(this.kat.form(i).farben); for (const [p, c] of fo) { let v = z[i] * p * (da.has(this.kat.farbe(c).id) ? 1 : 0.12); if (setTeile && setTeile.has(i + '|' + c)) v *= 6; kom.push([v, i, c]); su += v; } }
+    kom.sort((a, b) => b[0] - a[0]); const formen = new Map(), farben = new Map(); for (const [v, i, c] of kom) { formen.set(i, (formen.get(i) || 0) + v / su); farben.set(c, (farben.get(c) || 0) + v / su); }
+    const vor = [...formen].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([form, p]) => ({ form, p: p * (1 - z[GRUPPE] - z[LEER]), farbe: kom.find((k) => k[1] === form)[2] }));
+    return { vorschlaege: vor, farbe: vor[0].farbe, pFarbe: farben.get(vor[0].farbe), gruppe: z[GRUPPE], leer: z[LEER] };
+  }
+}
+/** Dasselbe Teil aus mehreren Bildern: nach Ort zusammenführen, Bewertungen mitteln. */
+export function verschmelze(alle, listen) {
+  for (const L of listen) {
+    const frei = new Set(alle);
+    for (const r of L) {
+      let best = null, bd = 1e9;
+      for (const o of frei) { const d = Math.hypot(o.x - r.x, o.y - r.y), g = Math.max(o.w, o.h), h = Math.max(r.w, r.h); if (d < Math.max(5, 0.42 * Math.min(g, h)) && Math.max(g, h) / Math.min(g, h) < 1.9 && d < bd) { bd = d; best = o; } }
+      if (!best) { alle.push(r); continue; }
+      frei.delete(best); const a = best.sichten || 1, b = r.sichten || 1, wa = a * (best.rand ? 0.2 : 1), wb = b * (r.rand ? 0.2 : 1), t = wb / (wa + wb);
+      if (best.lk && r.lk) { for (let i = 0; i < best.lk.length; i++) best.lk[i] += (r.lk[i] - best.lk[i]) * t; for (let i = 0; i < best.lf.length; i++) best.lf[i] += (r.lf[i] - best.lf[i]) * t; }
+      for (const k of ['x', 'y', 'w', 'h']) best[k] += (r[k] - best[k]) * t; if (r.bildchen && (r.dichte || 0) > (best.dichte || 0) * 1.1 && !r.rand) { best.bildchen = r.bildchen; best.dichte = r.dichte; } best.rand = best.rand && r.rand; best.sichten = a + b;
+    }
+  }
+  return alle;
+}

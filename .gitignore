@@ -1,0 +1,4 @@
+node_modules/
+web/daten/sets/
+android/.gradle/
+android/**/build/

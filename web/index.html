@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steinkiste</title>
+<meta name="claude:search" content="Steinkiste, eine App für Klemmbausteine: Foto oder Video vom Boden aufnehmen, die App erkennt die Teile und führt eine Stückliste. Danach sagt man, was man bauen will, und bekommt einen Bauplan Schritt für Schritt nur aus den vorhandenen Steinen. Gelbe Oberfläche mit gezeichneten Steinen.">
+<meta name="theme-color" content="#ffcf1a">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="symbol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<header class="kopf">
+  <a class="marke" href="#erfassen"><svg viewBox="0 0 34 26" width="34" height="26" aria-hidden="true"><path d="M2 9h30v15H2z" fill="#c81d13"/><path d="M6 4h8v5H6zM20 4h8v5h-8z" fill="#c81d13"/></svg>Steinkiste</a>
+  <nav aria-label="Bereiche">
+    <a href="#erfassen">Erfassen</a><a href="#kiste">Kiste <b id="zahl"></b></a><a href="#bauen">Bauen</a>
+  </nav>
+</header>
+
+<main>
+<section id="s-erfassen" hidden>
+  <div id="e-start">
+    <div class="held">
+      <div>
+        <h1>Leg die Teile auf den Boden</h1>
+        <p>Dazu ein weisses A4-Blatt. Es verrät der App, wie gross alles ist. Dann von oben fotografieren oder langsam darüber filmen.</p>
+        <div class="reihe">
+          <label class="knopf haupt" for="e-kamera">Foto aufnehmen</label><input class="weg" type="file" id="e-kamera" accept="image/*" capture="environment">
+          <label class="knopf haupt" for="e-video">Video aufnehmen</label><input class="weg" type="file" id="e-video" accept="video/*" capture="environment">
+          <label class="knopf" for="e-datei">Aus der Galerie</label><input class="weg" type="file" id="e-datei" accept="image/*,video/*" multiple>
+        </div>
+        <button class="link" id="e-beispiel">Mit einem Beispielbild ausprobieren</button>
+      </div>
+      <canvas id="e-bild" role="img" aria-label="Gezeichneter Boden mit ausgelegten Steinen und einem A4-Blatt"></canvas>
+    </div>
+    <div class="drei">
+      <div><h3>Mit Abstand legen</h3><p>Teile sollen sich nicht berühren. Zusammengesteckte Teile bitte trennen.</p></div>
+      <div><h3>Nah genug</h3><p>Aus etwa einem Meter Höhe. Bei vielen Teilen lieber filmen oder mehrere Fotos machen.</p></div>
+      <div><h3>Bleibt bei dir</h3><p>Fotos und Videos werden auf deinem Gerät ausgewertet und nirgends hochgeladen.</p></div>
+    </div>
+  </div>
+  <div id="e-lauf" hidden class="mitte">
+    <h2 id="e-was">Einen Moment</h2>
+    <progress id="e-balken" max="1" value="0"></progress>
+    <p id="e-dazu" class="leise"></p>
+    <button id="e-abbruch">Abbrechen</button>
+  </div>
+  <div id="e-ecken" hidden>
+    <h2>Wo liegt das A4-Blatt?</h2>
+    <p>Ich finde es nicht sicher. Zieh die vier Punkte auf die Ecken des Blatts.</p>
+    <canvas id="e-eckbild"></canvas>
+    <div class="reihe"><button class="haupt" id="e-eckok">Das passt</button><button id="e-ecknein">Anderes Bild nehmen</button></div>
+  </div>
+  <div id="e-ergebnis" hidden>
+    <div class="zwei">
+      <div>
+        <h2 id="e-titel"></h2>
+        <p id="e-info" class="leise"></p>
+        <canvas id="e-karte" role="img" aria-label="Boden von oben mit den gefundenen Teilen"></canvas>
+        <div class="legende"><span><i class="g"></i>sicher</span><span><i class="f"></i>bitte prüfen</span><span><i class="x"></i>zusammengesteckt</span></div>
+        <details><summary>Welches Set liegt da?</summary><p>Mit der Setnummer rät die App viel besser.</p><div class="reihe"><input id="e-set" type="text" inputmode="numeric" placeholder="Setnummer, zum Beispiel 71760" aria-label="Setnummer"><button id="e-setok">Übernehmen</button></div><p id="e-setinfo" class="leise"></p></details>
+      </div>
+      <div>
+        <div id="e-frage"></div>
+        <h3 id="e-listentitel"></h3>
+        <div id="e-liste" class="liste"></div>
+        <div class="fuss"><button class="haupt" id="e-buchen"></button><button id="e-ersetzen">Kiste durch diese Zählung ersetzen</button><button id="e-verwerfen">Verwerfen</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s-kiste" hidden>
+  <h1 id="k-titel">Deine Kiste</h1>
+  <p id="k-info" class="leise"></p>
+  <div class="reihe werkzeug">
+    <input type="search" id="k-suche" placeholder="Suchen: 2x4, Rad, 3001" aria-label="Teile suchen">
+    <select id="k-farbe" aria-label="Farbe"></select>
+    <button id="k-dazu" class="haupt">Teil hinzufügen</button>
+    <button id="k-set">Set hinzufügen</button>
+    <button id="k-zurueck">Rückgängig</button>
+    <button id="k-mehr">Mehr</button>
+  </div>
+  <div id="k-leer" class="leer" hidden><h2>Noch ist die Kiste leer</h2><p>Fotografiere deine Teile, gib ein Set ein oder nimm zum Ausprobieren eine Beispielkiste.</p><div class="reihe"><a class="knopf haupt" href="#erfassen">Teile erfassen</a><button id="k-probe">Beispielkiste füllen</button></div></div>
+  <div id="k-liste" class="liste gross"></div>
+  <button id="k-weiter" hidden>Mehr zeigen</button>
+</section>
+
+<section id="s-bauen" hidden>
+  <div class="zwei bau">
+    <form id="b-form">
+      <h1>Was willst du bauen?</h1>
+      <div class="wunsch"><input type="text" id="b-wunsch" placeholder="Ein rotes Flugzeug, 20 cm lang" aria-label="Dein Wunsch" autocomplete="off"><button type="button" id="b-mikro" aria-label="Sprechen"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9z" fill="currentColor"/></svg></button></div>
+      <p id="b-hinweis" class="leise" aria-live="polite"></p>
+      <div id="b-arten" class="arten" role="group" aria-label="Vorlagen"></div>
+      <label for="b-cm">Grösse: <b id="b-cmtext"></b></label>
+      <input type="range" id="b-cm" min="8" max="45" value="18">
+      <div class="reihe"><button type="button" id="b-gross">So gross wie möglich</button></div>
+      <label for="b-farbe">Farben</label>
+      <select id="b-farbe"></select>
+      <button class="haupt breit" id="b-los">Bauplan machen</button>
+      <button type="button" class="breit" id="b-ki" hidden>Freien Entwurf mit Claude machen</button>
+      <button type="button" class="link" id="b-einstellungen">Einstellungen für freie Entwürfe</button>
+    </form>
+    <div id="b-plan">
+      <p id="b-urteil"></p><p id="b-detail" class="leise"></p>
+      <div class="buehne"><canvas id="b-bild" tabindex="0" role="img" aria-label="Bauplan"></canvas><button id="b-dreh" aria-label="Modell drehen">Drehen</button></div>
+      <div class="schritt"><button id="b-zur" aria-label="Schritt zurück">Zurück</button><input type="range" id="b-schritt" min="1" max="1" value="1" aria-label="Schritt"><button id="b-vor" class="haupt" aria-label="Schritt weiter">Weiter</button></div>
+      <h3 id="b-schritttitel"></h3>
+      <div id="b-teile" class="liste"></div>
+      <div class="reihe" id="b-aktion"><button id="b-gebaut">Gebaut, Teile reservieren</button><button id="b-stueck">Ganze Stückliste</button><button id="b-neu">Andere Variante</button></div>
+    </div>
+  </div>
+  <div id="b-modelle"></div>
+</section>
+</main>
+<footer><p>Steinkiste ist ein privates Projekt und gehört nicht zur LEGO Gruppe. LEGO® ist eine Marke der LEGO Gruppe. Teileformen: LDraw.org, CC BY 4.0. Teile- und Setdaten: Rebrickable.com.</p></footer>
+<dialog id="dialog"></dialog>
+<div id="meldung" role="status" aria-live="polite" hidden></div>
+<script type="module" src="app/haupt.js"></script>
+</body>
+</html>
