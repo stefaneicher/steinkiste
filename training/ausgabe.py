@@ -1,5 +1,5 @@
 """Netze als ONNX ausgeben; Gewichte als 16-Bit gespeichert, gerechnet wird in 32-Bit."""
-import sys;sys.path.insert(0,'ix')
+import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import torch,onnx,numpy as np,os
 from onnx import numpy_helper,helper,TensorProto
 from netze import *

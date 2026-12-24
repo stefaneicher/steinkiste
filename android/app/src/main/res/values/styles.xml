@@ -1,0 +1,1 @@
+<resources><style name="Steinkiste" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/gelb</item><item name="android:statusBarColor">@color/gelb</item><item name="android:windowLightStatusBar">true</item></style><color name="gelb">#FFCF1A</color></resources>

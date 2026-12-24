@@ -2,3 +2,5 @@ node_modules/
 web/daten/sets/
 android/.gradle/
 android/**/build/
+__pycache__/
+training/*.so

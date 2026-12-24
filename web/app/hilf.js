@@ -60,6 +60,6 @@ export async function setteile(nummer) {
   if (!setPakete.has(h)) setPakete.set(h, await (await fetch('daten/sets/' + h + '.json')).json()); const d = setPakete.get(h)[s[0]], t = []; for (let i = 0; i < d.length; i += 3) t.push({ form: d[i], farbe: d[i + 1], n: d[i + 2] }); return { nr: s[0], name: s[1], jahr: s[2], n: s[3], unbekannt: s[4], teile: t };
 }
 export async function speichereDatei(name, text, typ) {
-  if (window.Geraet?.speichere) { window.Geraet.speichere(name, text); return; }
+  if (window.Geraet?.speichere) { window.gespeichert = (r) => melde(r === 'ja' ? 'Gespeichert.' : 'Speichern hat nicht geklappt.'); window.Geraet.speichere(name, text); return; }
   const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: typ })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

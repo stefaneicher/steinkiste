@@ -1,0 +1,68 @@
+name: Bauen
+on:
+  push:
+  workflow_dispatch:
+concurrency:
+  group: bauen-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  web:
+    name: Prüfen und Web-App packen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      # Setlisten stehen nicht im Repo, sie kommen bei jedem Bau frisch von Rebrickable
+      - name: Setlisten holen
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/rb && cd /tmp/rb
+          for f in sets inventories inventory_parts part_relationships; do curl -fsSL --retry 3 -o $f.csv.gz https://cdn.rebrickable.com/media/downloads/$f.csv.gz; done
+          cd "$GITHUB_WORKSPACE" && python3 training/sets.py /tmp/rb web/daten/katalog.json web/daten/sets
+      - uses: actions/upload-artifact@v4
+        with: { name: steinkiste-web, path: web, if-no-files-found: error }
+  android:
+    name: Android-App bauen
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf web
+      - uses: actions/download-artifact@v4
+        with: { name: steinkiste-web, path: web }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      # Gleicher Testschlüssel bei jedem Bau, damit ein Update die alte App ersetzen kann
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: testschluessel-1 }
+      - run: gradle --no-daemon assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with: { name: steinkiste-android, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+  seite:
+    name: Web-App ins Netz stellen
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    steps:
+      # Läuft erst, wenn unter Settings > Pages die Quelle «GitHub Actions» gewählt ist
+      - id: an
+        run: gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1 && echo ja=1 >> "$GITHUB_OUTPUT" || echo "::notice::GitHub Pages ist noch nicht eingeschaltet."
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - if: steps.an.outputs.ja
+        uses: actions/download-artifact@v4
+        with: { name: steinkiste-web, path: web }
+      - if: steps.an.outputs.ja
+        uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - if: steps.an.outputs.ja
+        uses: actions/deploy-pages@v4

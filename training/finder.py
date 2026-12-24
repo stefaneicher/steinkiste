@@ -1,5 +1,5 @@
 """Trainiert den Finder: Bodenkarte (1.6 px/mm) -> Teilfläche und Teilkern."""
-import sys;sys.path.insert(0,'ix')
+import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import torch,torch.nn.functional as F,numpy as np,cv2,time,random
 from netze import *
 torch.set_num_threads(int(sys.argv[1]));EP=int(sys.argv[2]);torch.manual_seed(1);np.random.seed(1)

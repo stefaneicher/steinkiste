@@ -1,5 +1,5 @@
 """Vorschaubild je Teilform (72 px, 40x25 Raster), neutral grau, die App färbt sie ein."""
-import sys;sys.path.insert(0,'ix')
+import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np,cv2,pickle,json
 from gen import L,KL,LDC
 N=pickle.load(open('data/netze.pkl','rb'));Z=72;S=3;n=Z*S;out=np.zeros((25*Z,40*Z,4),'u1')

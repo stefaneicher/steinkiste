@@ -1,5 +1,5 @@
 """Trainiert den Namensgeber: Ausschnitt + Grösse -> Teilform (1000 + Gruppe + leer) und Farbe (48)."""
-import sys,os,json;sys.path.insert(0,'ix')
+import sys,os,json;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import torch,torch.nn.functional as F,numpy as np,time,random,copy
 from netze import *
 torch.set_num_threads(4);RUNDEN=float(sys.argv[1]);LR=float(sys.argv[2]);START=sys.argv[3] if len(sys.argv)>3 else None;NK,NF=1002,48;torch.manual_seed(2);rg=np.random.default_rng(2)
