@@ -15,14 +15,15 @@ export function sichere() { try { localStorage.setItem('steinkiste.bestand', JSO
 export function sichereEinst() { try { localStorage.setItem('steinkiste.einst', JSON.stringify(Z.einst)); } catch { /* nur für diese Sitzung */ } }
 export async function starte() { Z.kat = new Katalog(await (await fetch('daten/katalog.json')).json()); Z.bestand = new Bestand(lies('steinkiste.bestand')); Z.einst = lies('steinkiste.einst') || {}; }
 
-let arb = null, nr = 0; const offen = new Map();
-function arbeiter() {
-  if (arb) return arb; arb = new Worker(new URL('arbeiter.js', import.meta.url), { type: 'module' });
-  arb.onmessage = ({ data }) => { const o = offen.get(data.nr); if (!o) return; if (data.fertig) { offen.delete(data.nr); o.gut(data.r); } else if (data.fehler) { offen.delete(data.nr); o.schlecht(new Error(data.fehler)); } else o.lauf?.(data.text, data.wert); };
-  arb.onerror = (e) => { for (const o of offen.values()) o.schlecht(new Error(e.message || 'Der Rechenteil konnte nicht starten.')); offen.clear(); arb = null; }; return arb;
+const arb = []; let nr = 0; const offen = new Map();
+function arbeiter(wer) {
+  if (arb[wer]) return arb[wer]; const a = arb[wer] = new Worker(new URL('arbeiter.js', import.meta.url), { type: 'module' });
+  a.onmessage = ({ data }) => { const o = offen.get(data.nr); if (!o) return; if (data.fertig) { offen.delete(data.nr); o.gut(data.r); } else if (data.fehler) { offen.delete(data.nr); o.schlecht(new Error(data.fehler)); } else o.lauf?.(data.text, data.wert); };
+  a.onerror = (e) => { for (const [n, o] of offen) if (o.wer === wer) { offen.delete(n); o.schlecht(new Error(e.message || 'Der Rechenteil konnte nicht starten.')); } arb[wer] = null; }; return a;
 }
-export function rechne(was, daten, lauf, mit = []) { return new Promise((gut, schlecht) => { const n = ++nr; offen.set(n, { gut, schlecht, lauf }); arbeiter().postMessage({ nr: n, was, daten }, mit); }); }
-export const brichAb = () => arb?.postMessage({ was: 'abbruch' });
+/** Auftrag an den Rechenteil. wer: 0 = Erkennung und Pläne, 1 = Verfolgung im Live-Bild. */
+export function rechne(was, daten, lauf, mit = [], wer = 0) { return new Promise((gut, schlecht) => { const n = ++nr; offen.set(n, { gut, schlecht, lauf, wer }); arbeiter(wer).postMessage({ nr: n, was, daten }, mit); }); }
+export const brichAb = () => arb[0]?.postMessage({ was: 'abbruch' });
 
 let mt = 0;
 export function melde(text, knopf, tu) { const m = $('meldung'); m.replaceChildren(el('span', {}, text), knopf ? el('button', { onclick: () => { m.hidden = true; tu(); } }, knopf) : ''); m.hidden = false; clearTimeout(mt); mt = setTimeout(() => { m.hidden = true; }, knopf ? 8000 : 4500); }

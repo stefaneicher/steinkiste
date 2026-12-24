@@ -76,13 +76,15 @@ export class Erkenner {
     return { vorschlaege: vor, farbe: vor[0].farbe, pFarbe: farben.get(vor[0].farbe), gruppe: z[GRUPPE], leer: z[LEER] };
   }
 }
+/** Abstand zweier Funde, wenn sie dasselbe Teil sein können, sonst null. */
+export function gleicherOrt(o, r) { const d = Math.hypot(o.x - r.x, o.y - r.y), g = Math.max(o.w, o.h), h = Math.max(r.w, r.h); return d < Math.max(5, 0.42 * Math.min(g, h)) && Math.max(g, h) / Math.min(g, h) < 1.9 ? d : null; }
 /** Dasselbe Teil aus mehreren Bildern: nach Ort zusammenführen, Bewertungen mitteln. */
 export function verschmelze(alle, listen) {
   for (const L of listen) {
     const frei = new Set(alle);
     for (const r of L) {
       let best = null, bd = 1e9;
-      for (const o of frei) { const d = Math.hypot(o.x - r.x, o.y - r.y), g = Math.max(o.w, o.h), h = Math.max(r.w, r.h); if (d < Math.max(5, 0.42 * Math.min(g, h)) && Math.max(g, h) / Math.min(g, h) < 1.9 && d < bd) { bd = d; best = o; } }
+      for (const o of frei) { const d = gleicherOrt(o, r); if (d !== null && d < bd) { bd = d; best = o; } }
       if (!best) { alle.push(r); continue; }
       frei.delete(best); const a = best.sichten || 1, b = r.sichten || 1, wa = a * (best.rand ? 0.2 : 1), wb = b * (r.rand ? 0.2 : 1), t = wb / (wa + wb);
       if (best.lk && r.lk) { for (let i = 0; i < best.lk.length; i++) best.lk[i] += (r.lk[i] - best.lk[i]) * t; for (let i = 0; i < best.lf.length; i++) best.lf[i] += (r.lf[i] - best.lf[i]) * t; }

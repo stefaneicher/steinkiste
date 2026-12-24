@@ -3,12 +3,13 @@ import { Katalog } from '../kern/katalog.js';
 import { findeA4, massstab, weiss, umkehr, mal, abb, kleiner, grau, schaerfe, bereich, entzerre, dichte } from '../kern/bild.js';
 import { merkmale, abgleich, schluesselbilder } from '../kern/video.js';
 import { Erkenner, verschmelze } from '../kern/erkennung.js';
+import { Verfolger, Schau } from '../kern/live.js';
 import { plane } from '../kern/bau.js';
 import { art, formVon } from '../kern/modelle.js';
 import { formAusEntwurf } from '../kern/entwurf.js';
 
 const wurzel = new URL('../', import.meta.url);
-let kat, erk, letzte = null, video = null, abbruch = false;
+let kat, erk, letzte = null, video = null, live = null, folge = null, abbruch = false;
 const holeKat = async () => (kat ||= new Katalog(await (await fetch(new URL('daten/katalog.json', wurzel))).json()));
 async function holeErkenner(melde) {
   if (erk) return erk; await holeKat(); melde('Erkennung laden', 0);
@@ -88,6 +89,16 @@ const tu = {
     if (!V.basis) { if (!ecken) { const b = V.L[0].bild; return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } }; } V.basis = mal(massstab(ecken), umkehr(V.L[0].H)); V.gain = weiss(V.L[0].bild, ecken); }
     const s = schluesselbilder(V.L, 20).map((l) => ({ bild: l.bild, H: mal(V.basis, l.H).map((v, _, a) => v / a[8]), gain: V.gain || [1, 1, 1], blatt: blattfeld })), o = await werteAus(s, melde); video = null; return { ...o, verloren: V.verloren };
   },
+  // Live: Verfolgen und Erkennen laufen in zwei Arbeitern nebeneinander
+  async folgestart() { folge = new Verfolger(); },
+  async folge({ bild }) { return folge.schritt(bild); },
+  async livestart({ gesucht }, melde) { live = { schau: new Schau(await holeErkenner(melde)), sichten: [] }; live.schau.suche(gesucht); },
+  async liveschau({ bild, H, gain, merken }) {
+    const t = await live.schau.schau(bild, H, gain); if (!merken) return t;
+    const c = abb(H, bild.w / 2, bild.h / 2), r = abb(H, bild.w, bild.h / 2), weite = Math.hypot(c[0] - r[0], c[1] - r[1]), s = schaerfe(grau(kleiner(bild, 480))), x = { bild, H, gain, c, s, blatt: blattfeld }, i = live.sichten.findIndex((q) => Math.hypot(q.c[0] - c[0], q.c[1] - c[1]) < weite * 0.45);
+    if (i >= 0) { if (s > live.sichten[i].s) live.sichten[i] = x; } else { live.sichten.push(x); if (live.sichten.length > 14) live.sichten.shift(); } return t;
+  },
+  async liveende({ zaehlen }) { const L = live; live = null; if (!zaehlen || !L) return null; const alle = L.schau.alle.filter((o) => o.d); letzte = { alle }; return { teile: deuteAlle(null), karte: uebersicht(L.sichten, alle) }; },
   async neudeuten({ setTeile }) { return { teile: deuteAlle(setTeile) }; },
   async plane({ id, cm, entwurf, frei, opt }) {
     await holeKat(); const a = id && art(id); if (a) opt = { palette: a.farben, ...opt };

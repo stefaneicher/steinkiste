@@ -1,5 +1,6 @@
 /** Kiste: Bestand ansehen, ändern, ein- und auslesen. */
 import { $, el, Z, melde, dialog, zu, teilbild, teilwahl, sichere, setteile, setliste, speichereDatei } from './hilf.js';
+import { live } from './live.js';
 import { alsCSV, ausCSV, Bestand } from '../kern/bestand.js';
 let grenze = 60;
 const geaendert = () => { sichere(); window.dispatchEvent(new Event('bestand')); };
@@ -13,7 +14,7 @@ export function zeigeKiste() {
 }
 function zeile(t, res) {
   const k = Z.kat.form(t.form), c = Z.kat.farbe(t.farbe), setze = (n) => { const d = Math.max(0, n) - Z.bestand.anzahl(t.form, t.farbe); if (d) Z.bestand.buche([{ ...t, n: d }], 'Geändert'); geaendert(); };
-  return el('div', { class: 'teil' }, teilbild(t.form, t.farbe), el('p', {}, k.name, el('small', {}, `${c.name}, Nr. ${k.id}` + (res ? `, ${res} verbaut` : ''))), el('div', { class: 'menge' }, el('button', { 'aria-label': 'Eins weniger', onclick: () => setze(t.n - 1) }, '−'), el('input', { type: 'number', min: 0, max: 99999, value: t.n, 'aria-label': 'Anzahl ' + k.name + ' ' + c.name, onchange: (e) => setze(parseInt(e.target.value, 10) || 0) }), el('button', { 'aria-label': 'Eins mehr', onclick: () => setze(t.n + 1) }, '+')));
+  return el('div', { class: 'teil' }, el('button', { class: 'bildknopf', title: 'Mit der Kamera suchen', 'aria-label': `${k.name} ${c.name} mit der Kamera suchen`, onclick: () => live({ gesucht: [{ form: t.form, farbe: t.farbe, n: 1 }] }) }, teilbild(t.form, t.farbe)), el('p', {}, k.name, el('small', {}, `${c.name}, Nr. ${k.id}` + (res ? `, ${res} verbaut` : ''))), el('div', { class: 'menge' }, el('button', { 'aria-label': 'Eins weniger', onclick: () => setze(t.n - 1) }, '−'), el('input', { type: 'number', min: 0, max: 99999, value: t.n, 'aria-label': 'Anzahl ' + k.name + ' ' + c.name, onchange: (e) => setze(parseInt(e.target.value, 10) || 0) }), el('button', { 'aria-label': 'Eins mehr', onclick: () => setze(t.n + 1) }, '+')));
 }
 /** Gemischte Beispielkiste, damit man den Bauteil sofort ausprobieren kann. */
 export function beispielkiste() { const l = [], n = { Rot: 1.2, Weiss: 1.1, Blau: 0.9, Hellgrau: 1, Gelb: 0.8, Schwarz: 0.9, Grün: 0.6, Braun: 0.5, Klar: 0.2 }; for (const b of Z.kat.bau) { const g = b.a * b.b; if (g > 16 || b.a > 2) continue; for (const [name, f] of Object.entries(n)) { const m = Math.round((g <= 2 ? 20 : g <= 4 ? 18 : g <= 8 ? 14 : 5) * f); if (m) l.push({ form: b.i, farbe: Z.kat.farben.find((x) => x.name === name).i, n: m }); } } return l; }

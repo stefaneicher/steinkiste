@@ -1,8 +1,10 @@
 package app.steinkiste;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -12,6 +14,7 @@ import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -28,16 +31,18 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.function.Consumer;
 import org.json.JSONObject;
 
 /** Zeigt die Web-App aus den Dateien der App. Kamera, Sprache und Speichern laufen über die Apps des Geräts. */
 public class MainActivity extends Activity {
     private static final String HOST = "steinkiste.invalid", KI = "api.anthropic.com";
-    private static final int DATEI = 1, SPRACHE = 2, SPEICHERN = 3;
+    private static final int DATEI = 1, SPRACHE = 2, SPEICHERN = 3, KAMERA = 4;
     private WebView web;
     private ValueCallback<Uri[]> wahl;
     private Uri aufnahme;
     private String text;
+    private Consumer<Boolean> kameraAntwort;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -76,15 +81,30 @@ public class MainActivity extends Activity {
                 wahl = cb;
                 aufnahme = null;
                 String art = p.getAcceptTypes().length > 0 ? p.getAcceptTypes()[0] : "";
-                if (p.isCaptureEnabled() && nimmAuf(art.startsWith("video"))) return true;
+                if (p.isCaptureEnabled()) {
+                    mitKamera(ja -> { if (wahl != null && !(ja && nimmAuf(art.startsWith("video")))) waehle(p); });
+                    return true;
+                }
+                return waehle(p);
+            }
+            /** Datei aus der Galerie oder den Dateien wählen. */
+            private boolean waehle(FileChooserParams p) {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 ArrayList<String> arten = new ArrayList<>();
                 for (String a : p.getAcceptTypes()) if (a.contains("/")) arten.add(a.trim());
                 boolean medien = !arten.isEmpty() && (arten.get(0).startsWith("image") || arten.get(0).startsWith("video"));
                 if (medien) i.putExtra(Intent.EXTRA_MIME_TYPES, arten.toArray(new String[0]));
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                if (!starte(i, DATEI)) { wahl = null; return false; }
+                if (starte(i, DATEI)) return true;
+                wahl.onReceiveValue(null);
+                wahl = null;
                 return true;
+            }
+            /** Live-Kamera: nur für die eigene Seite und nur Bild, kein Ton. */
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                boolean bild = r.getResources().length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
+                if (!bild || !HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
+                mitKamera(ja -> { if (ja) r.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE }); else r.deny(); });
             }
         });
         // Ab Android 15 zeichnet die App unter die Leisten: Abstand selber halten
@@ -100,6 +120,22 @@ public class MainActivity extends Activity {
         }
         setContentView(rahmen);
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    /** Fragt beim ersten Mal nach der Kamera und macht danach weiter. */
+    private void mitKamera(Consumer<Boolean> dann) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { dann.accept(true); return; }
+        if (kameraAntwort != null) kameraAntwort.accept(false);
+        kameraAntwort = dann;
+        requestPermissions(new String[] { Manifest.permission.CAMERA }, KAMERA);
+    }
+
+    @Override public void onRequestPermissionsResult(int nr, String[] rechte, int[] antwort) {
+        super.onRequestPermissionsResult(nr, rechte, antwort);
+        if (nr != KAMERA || kameraAntwort == null) return;
+        Consumer<Boolean> k = kameraAntwort;
+        kameraAntwort = null;
+        k.accept(antwort.length > 0 && antwort[0] == PackageManager.PERMISSION_GRANTED);
     }
 
     private boolean nimmAuf(boolean video) {

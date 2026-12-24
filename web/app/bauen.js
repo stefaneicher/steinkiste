@@ -1,5 +1,6 @@
 /** Bauen: Wunsch verstehen, Plan rechnen, Schritt für Schritt zeigen. */
 import { $, el, Z, rechne, melde, dialog, zu, teilbild, flaeche, sichere, sichereEinst } from './hilf.js';
+import { live } from './live.js';
 import { ARTEN, art } from '../kern/modelle.js';
 import { verstehe } from '../kern/wunsch.js';
 import { ohneStein } from '../kern/bau.js';
@@ -31,6 +32,7 @@ function zeigePlan() {
   $('b-detail').textContent = [`${teileText(P.n)}, ${m[0]} × ${m[1]} × ${m[2]} cm.`, P.nFehlt ? 'Fehlende sind rot umrandet. Versuch es kleiner oder mit anderer Farbwahl.' : '', P.gruppen > 1 ? 'Achtung: Der Plan hält an einer Stelle noch nicht zusammen.' : '', P.steht ? '' : 'Es braucht eine Stütze, der Schwerpunkt liegt ausserhalb.', probe ? 'Gerechnet mit der Beispielkiste, weil deine Kiste keine Grundsteine hat.' : ''].filter(Boolean).join(' ');
   bild(); $('b-schritttitel').textContent = `Schritt ${s} von ${P.schritte}`; const z = new Map(); for (const b of P.steine) if (b.s === s - 1) { const k = b.i + '|' + b.c + (b.fehlt ? '|f' : ''); z.set(k, { ...b, n: (z.get(k)?.n || 0) + 1 }); }
   $('b-teile').replaceChildren(...[...z.values()].sort((a, b) => b.a * b.b * b.h - a.a * a.b * a.h).map((b) => zeile(b, b.n))); if (P.steine.some((b) => b.s === s - 1 && b.lose)) $('b-teile').append(el('p', { class: 'leise' }, 'Einige Steine halten erst mit dem nächsten Schritt.'));
+  const da = [...z.values()].filter((b) => !b.fehlt).map((b) => ({ form: b.i, farbe: b.c, n: b.n })); if (da.length && !probe) $('b-teile').append(el('button', { onclick: () => live({ gesucht: da }) }, 'Mit der Kamera suchen'));
   $('b-zur').disabled = s <= 1; $('b-vor').disabled = alle; $('b-gebaut').disabled = P.nFehlt > 0 || probe;
 }
 const zeile = (b, n) => el('div', { class: 'teil' }, teilbild(b.i, b.c), el('p', {}, Z.kat.form(b.i).name, el('small', {}, Z.kat.farbe(b.c).name + (b.fehlt ? ', fehlt' : ''))), el('div', { class: 'menge' }, el('b', {}, n + ' ×')));

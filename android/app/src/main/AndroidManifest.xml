@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Nur für freie Entwürfe mit eigenem Schlüssel. Fotos bleiben auf dem Gerät. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Nur für Live zählen und Live suchen. Fragt erst beim Benutzen. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
         <intent><action android:name="android.media.action.VIDEO_CAPTURE" /></intent>

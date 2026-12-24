@@ -7,9 +7,10 @@ import { verstehe } from '../web/kern/wunsch.js';
 import { ARTEN } from '../web/kern/modelle.js';
 import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
-import { stuecke, verschmelze } from '../web/kern/erkennung.js';
+import { stuecke, verschmelze, Erkenner } from '../web/kern/erkennung.js';
 import { findeA4, massstab, umkehr, mal, abb, homographie, grau } from '../web/kern/bild.js';
 import { merkmale, abgleich } from '../web/kern/video.js';
+import { Verfolger, Schau } from '../web/kern/live.js';
 const kat = new Katalog(JSON.parse(readFileSync(new URL('../web/daten/katalog.json', import.meta.url))));
 const farbe = (n) => kat.farben.find((f) => f.name === n).i;
 const zufall = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -57,4 +58,18 @@ test('Video: Lage bleibt über einen Schwenk vom Blatt weg erhalten', () => {
   const s = boden(), z = zufall(3); let vor = null, H = null, e = null, L = null;
   for (let i = 0; i < 12; i++) { const W = lage(130 + i * 32, 150 + 12 * Math.sin(i), 240, 0.05 * Math.sin(i / 2), 0.05), M = merkmale(grau(kamera(s, W, 640, 480))); if (!vor) H = W; else { const a = abgleich(M, vor, 170, null, z); assert.ok(a, 'Bild ' + i + ' verfolgt'); H = mal(H, a.H).map((v, _, q) => v / q[8]); } vor = M; L = W; }
   e = [[40, 40], [600, 40], [320, 240], [600, 440]].map(([x, y]) => { const a = abb(L, x, y), b = abb(H, x, y); return Math.hypot(a[0] - b[0], a[1] - b[1]); }); assert.ok(Math.max(...e) < 6, 'Abweichung nach 35 cm: ' + e.map((v) => v.toFixed(1)));
+});
+test('Live: Lage erst nach zwei Bildern mit Blatt, danach auch ohne Blatt, und Wiederfinden nach Verlust', () => {
+  const s = boden(), V = new Verfolger(zufall(4)), W = (i) => lage(130 + i * 30, 150, 240, 0.03 * i, 0.05), bild = (i) => kamera(s, W(i), 640, 480); assert.equal(V.schritt(bild(0)).H, null, 'ein Bild genügt nicht');
+  const dist = (H, i) => { const [a, b] = [[60, 60], [560, 400]].map(([x, y]) => abb(H, x, y)), [c, d] = [[60, 60], [560, 400]].map(([x, y]) => abb(W(i), x, y)); return Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.hypot(c[0] - d[0], c[1] - d[1]); };
+  let r; for (let i = 0; i < 9; i++) { r = V.schritt(bild(i)); assert.ok(r.H, 'Bild ' + i); assert.ok(Math.abs(dist(r.H, i) - 1) < 0.02, 'Massstab ' + dist(r.H, i)); } assert.ok(!r.blatt);
+  const leer = { w: 640, h: 480, d: new Uint8ClampedArray(640 * 480 * 4).fill(90) }; for (let i = 0; i < 6; i++) r = V.schritt(leer); assert.equal(r.H, null); assert.ok(r.verloren);
+  for (let i = 0; i < 8 && !r.H; i++) r = V.schritt(bild(7)); assert.ok(r.H, 'Stelle wiedererkannt'); assert.ok(Math.abs(dist(r.H, 7) - 1) < 0.03);
+});
+test('Live: gesuchtes Teil wird markiert, weggenommenes verschwindet', async () => {
+  const lk = (i) => { const l = new Float32Array(1002); l[i] = 12; return l; }, lf = (i) => { const l = new Float32Array(kat.farben.length); l[i] = 12; return l; }; let da = [{ x: 300, y: 100, f: 3 }, { x: 360, y: 150, f: 7 }];
+  const erk = new Erkenner(null, null, null, kat); erk.finde = async () => ({ stuecke: da.map((t) => ({ x: t.x, y: t.y, w: 16, h: 16, f: t.f, rand: false })) }); erk.benenne = async (b, H, l) => { for (const q of l) { q.lk = lk(q.f); q.lf = lf(1); q.sichten = 1; } };
+  const S = new Schau(erk), bild = { w: 640, h: 480 }, H = [0.5, 0, 180, 0, 0.5, 10, 0, 0, 1], g = [1, 1, 1]; S.suche([{ form: 7, farbe: 1, n: 1 }]);
+  let t = await S.schau(bild, H, g); assert.equal(t.length, 2); assert.deepEqual(t.filter((x) => x.treffer?.sicher).map((x) => x.form), [7]);
+  da = [da[0]]; await S.schau(bild, H, g); t = await S.schau(bild, H, g); assert.equal(t.length, 1); assert.equal(t[0].form, 3);
 });

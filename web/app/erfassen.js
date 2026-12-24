@@ -1,5 +1,6 @@
 /** Erfassen: Bild oder Video wählen, auswerten, unsichere Teile bestätigen, in die Kiste buchen. */
 import { $, el, Z, rechne, brichAb, melde, dialog, zu, teilbild, flaeche, farbreihe, teilwahl, sichere, setteile } from './hilf.js';
+import { live } from './live.js';
 const teile = ['start', 'lauf', 'ecken', 'ergebnis']; let E = null, laufnr = 0;
 const zeige = (was) => { for (const t of teile) $('e-' + t).hidden = t !== was; if (was === 'start') zeichneStart(); window.scrollTo(0, 0); };
 const lauf = (text, wert) => { $('e-was').textContent = text; if (wert != null) $('e-balken').value = wert; };
@@ -86,6 +87,7 @@ export function zeichneStart() {
 }
 export function start() {
   for (const id of ['e-kamera', 'e-video', 'e-datei']) $(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; verarbeite(f); });
+  $('e-live').onclick = () => live({ fertig: (r) => { E = { ...r, ms: 0, set: null }; for (const x of E.teile) stand(x); zeigeErgebnis(); } });
   $('e-beispiel').onclick = async () => { try { const r = await fetch('daten/beispiel.jpg'); if (!r.ok) throw 0; verarbeite([new File([await r.blob()], 'beispiel.jpg', { type: 'image/jpeg' })]); } catch { melde('Das Beispielbild fehlt in dieser Fassung.'); } };
   $('e-abbruch').onclick = () => { laufnr++; brichAb(); zeige('start'); };
   $('e-karte').onclick = (e) => { const r = $('e-karte').getBoundingClientRect(), k = E.karte, x = ((e.clientX - r.left) / r.width) * k.w / k.p + k.x0, y = ((e.clientY - r.top) / r.height) * k.h / k.p + k.y0, t = E.teile.filter((q) => q.art !== 'weg' && Math.abs(q.x - x) < q.w / 2 + 5 && Math.abs(q.y - y) < q.h / 2 + 5).sort((a, b) => a.w * a.h - b.w * b.h)[0]; if (t) { frage(t); $('e-frage').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };

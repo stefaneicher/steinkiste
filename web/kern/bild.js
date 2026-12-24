@@ -124,8 +124,16 @@ export function findeA4(bild) {
   }
   // Die Helligkeitsschwelle kann das Blatt im Schatten anschneiden. Darum zählt, wo ringsum eine echte Kante liegt.
   kand.sort((a, b2) => b2.punkte - a.punkte); const wahl = []; for (const k of kand) if (wahl.length < 14 && !wahl.some((o) => o.q.every((p, i) => Math.hypot(p[0] - k.q[i][0], p[1] - k.q[i][1]) < 1.5))) wahl.push(k);
-  let gut = null; for (const k of wahl) { const halt = [], e = verfeinere(bild, k.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3, halt), wert = k.punkte + 2.5 * Math.min(...halt) + halt.reduce((s, v) => s + v, 0) / 4; if (!gut || wert > gut.wert) gut = { wert, e, halt }; }
-  return gut && gut.wert > 3 ? gut.e : null;
+  let gut = null; for (const k of wahl) { const halt = [], e = verfeinere(bild, k.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3, halt), fehler = kameraFehler(e, bild.w, bild.h), wert = k.punkte + 2.5 * Math.min(...halt) + halt.reduce((s, v) => s + v, 0) / 4 - 6 * Math.max(0, Math.min(0.5, fehler - 0.04)); if (!gut || wert > gut.wert) gut = { wert, e, halt, fehler }; }
+  return gut && gut.wert > 3 ? Object.assign(gut.e, { halt: Math.min(...gut.halt), fehler: gut.fehler }) : null;
+}
+/** Passen die Ecken zu einem A4-Blatt vor einer echten Kamera? 0 = genau, ab etwa 0.15 kaum möglich. */
+export function kameraFehler(ecken, w, h) {
+  const G = umkehr(massstab(ecken)); let best = 9; // mm → Bild
+  for (const f of [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.35, 1.6, 2, 3, 8]) {
+    const F = f * Math.max(w, h), sp = [0, 1].map((i) => [(G[i] - (w / 2) * G[6 + i]) / F, (G[3 + i] - (h / 2) * G[6 + i]) / F, G[6 + i]]), [a, b] = sp, la = Math.hypot(...a), lb = Math.hypot(...b), e = Math.max(Math.abs(Math.log(la / lb)), Math.abs((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb))); if (e < best) best = e;
+  }
+  return best;
 }
 /** Blattkanten in voller Auflösung nachmessen. */
 export function verfeinere(b, ecken, w, halt = []) {
