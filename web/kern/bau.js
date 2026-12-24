@@ -108,19 +108,30 @@ export function steht(steine) {
 
 /**
  * Sucht den besten Plan.
- * farbregel: 'egal' | 'auto' | Farbindex der Hauptfarbe; ohne: gesperrte Farbindizes.
+ * farbregel: 'egal' | 'auto' | Farbindex der Hauptfarbe; ohne: gesperrte Farbindizes;
+ * palette: typische Farbnamen des Modells [haupt, zweit, akzent], wenn nichts anderes gewünscht ist.
  */
-export function plane(form, kat, frei, { farbregel = 'egal', ohne = [], seed = 7, zeit = 2500 } = {}) {
+export function plane(form, kat, frei, { farbregel = 'egal', palette = null, ohne = [], seed = 7, zeit = 3000 } = {}) {
   const ende = Date.now() + zeit, sperre = new Set(ohne), menge = kat.farben.map(() => 0), bauset = new Set(kat.bau.map((b) => b.i)), flaeche = new Map(kat.bau.map((b) => [b.i, b.a * b.b * b.h]));
   for (const k in frei) { const [f, c] = k.split('|').map(Number); if (bauset.has(f)) menge[c] += frei[k] * flaeche.get(f); }
   const klar = new Set(kat.farben.filter((f) => f.trans).map((f) => f.i)), alle = kat.farben.map((f) => f.i).filter((c) => !sperre.has(c)), voll = alle.filter((c) => !klar.has(c)).sort((a, b) => menge[b] - menge[a]);
   const da = voll.filter((c) => menge[c] > 0), opt = [], mk = (haupt, zweit, akz) => { const f = { haupt, zweit, akzent: akz, glas: [...klar].filter((c) => !sperre.has(c)).concat(zweit), dunkel: [...DUNKEL(kat).filter((c) => !sperre.has(c)), ...zweit], augen: [...DUNKEL(kat).filter((c) => !sperre.has(c)), ...voll], klar, alle: {} }; for (const z of ['haupt', 'zweit', 'akzent', 'glas', 'dunkel', 'augen']) { if (!f[z].length) f[z] = voll.length ? voll : [0]; for (const c of f[z]) f.alle[c] = 1; } return f; };
   if (farbregel === 'egal') opt.push(mk(da.length ? da : voll, da.length ? da : voll, da.length ? da : voll));
-  else { const H = farbregel === 'auto' ? da.slice(0, 5) : [+farbregel], Z = da.slice(0, 7); for (const a of H.length ? H : [voll[0]]) for (const b of Z.length ? Z : [a]) opt.push(mk([a], [b], [b])); }
+  else {
+    // Zweitfarbe: genug Vorrat und guter Kontrast; Schwarz nur, wenn sonst nichts passt
+    const rgb = (c) => [0, 2, 4].map((i) => parseInt(kat.farbe(c).rgb.slice(i, i + 2), 16)), weit = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) / 255;
+    const gut = (a, b) => (a === b ? -1 : Math.min(menge[b], 1500) / 1500 + weit(a, b) - (kat.farbe(b).en === 'Black' ? 0.5 : 0));
+    const namen = (n) => (n || []).map((x) => kat.farben.find((f) => f.name === x)?.i).filter((c) => c !== undefined && !sperre.has(c) && menge[c] > 0);
+    const [ph, pz, pa] = (palette || []).map(namen), fest = farbregel !== 'auto', H = fest ? [+farbregel] : [...(ph || []), ...da.slice(0, 5)];
+    for (const a of H.length ? H : [voll[0]]) {
+      const Z = da.filter((c) => c !== a).sort((x, y) => gut(a, y) - gut(a, x)).slice(0, 6), z = [...(fest ? [] : pz || []).filter((c) => c !== a), ...Z, a];
+      for (const b of z) { const c = [...(pa || []), ...Z].find((x) => x !== a && x !== b) ?? b; opt.push(mk([a], [b], [c, b])); }
+    }
+  }
   const l = [];
   for (let i = 0; i < 3; i++) for (const f of opt) { if (l.length && Date.now() > ende - zeit * 0.45) break; const p = new Leger(form, kat.bau, frei, f, seed + i * 977).start(); if (!p.punkte) return p.fertig(form); l.push(p); }
   l.sort((a, b) => a.punkte - b.punkte);
-  for (const p of l.slice(0, 3)) if (!p.repariere(400, ende).punkte) return p.fertig(form);
+  for (const p of l.slice(0, 3)) if (!p.repariere(4000, ende - (l.length > 1 ? zeit * 0.1 : 0)).punkte) return p.fertig(form);
   return l.sort((a, b) => a.punkte - b.punkte)[0].fertig(form);
 }
 const DUNKEL = (kat) => kat.farben.filter((f) => /^(Black|Dark Bluish Gray)$/.test(f.en)).map((f) => f.i);

@@ -35,7 +35,7 @@ function auto(cm, art) {
 }
 function haus(cm) {
   const L = noppen(cm, 8, 40), W = X(6, gerade(R(L * 0.75))), f = new Form(), H = X(3, R(L * 0.32)) * 3, a = -W / 2, b = W / 2 - 1;
-  f.kasten(0, L - 1, a, b, 0, 1, 'zweit'); f.kasten(0, L - 1, a, b, 1, H); f.kasten(1, L - 2, a + 1, b - 1, 1, H, null);
+  f.kasten(0, L - 1, a, b, 0, 1, 'zweit'); f.kasten(2, L - 3, a + 2, b - 2, 0, 1, null); f.kasten(0, L - 1, a, b, 1, H); f.kasten(1, L - 2, a + 1, b - 1, 1, H, null);
   const t = X(2, R(L * 0.16)), th = N(H - 3, X(6, R(L * 0.24) * 3)), tx = R(L * 0.5 - t / 2); f.kasten(tx, tx + t - 1, a, a, 1, th, null);           // Tür
   const fb = X(1, R(L * 0.14)), fz = 1 + 3, fh = N(H - 6, X(3, R(L * 0.14) * 3)); if (fh > 0) { for (const x of [R(L * 0.12) + 1, L - 2 - R(L * 0.12) - fb + 1]) if (x + fb <= tx - 1 || x >= tx + t + 1) f.kasten(x, x + fb - 1, a, a, fz, fh, 'glas'); f.kasten(R(L / 2 - fb / 2), R(L / 2 - fb / 2) + fb - 1, b, b, fz, fh, 'glas'); }
   let z = 1 + H, i = -1;                                                               // Treppendach, innen hohl
@@ -59,7 +59,7 @@ function turm(cm) {
 }
 function schloss(cm) {
   const L = noppen(cm, 14, 44), f = new Form(), H = X(3, R(L * 0.22)), t = X(4, gerade(R(L * 0.22))), a = -L / 2 | 0, b = a + L - 1;
-  f.kasten(a, b, a, b, 0, 1, 'zweit'); f.kasten(a + 1, b - 1, a + 1, b - 1, 1, H * 3); f.kasten(a + 3, b - 3, a + 3, b - 3, 1, H * 3, null); for (let i = a + 1; i <= b - 1; i++) if ((i - a) % 4 < 2) { for (const j of [a + 1, b - 2]) { f.kasten(i, i, j, j + 1, 1 + H * 3, 3); f.kasten(j, j + 1, i, i, 1 + H * 3, 3); } }
+  f.kasten(a, b, a, b, 0, 1, 'zweit'); f.kasten(a + 4, b - 4, a + 4, b - 4, 0, 1, null); f.kasten(a + 1, b - 1, a + 1, b - 1, 1, H * 3); f.kasten(a + 3, b - 3, a + 3, b - 3, 1, H * 3, null); for (let i = a + 1; i <= b - 1; i++) if ((i - a) % 4 < 2) { for (const j of [a + 1, b - 2]) { f.kasten(i, i, j, j + 1, 1 + H * 3, 3); f.kasten(j, j + 1, i, i, 1 + H * 3, 3); } }
   f.kasten(-1, 0, a + 1, a + 2, 1, X(2, H - 1) * 3, null);
   for (const x of [a, b - t + 1]) for (const y of [a, b - t + 1]) { const h = (H + 3) * 3; f.kasten(x, x + t - 1, y, y + t - 1, 1, h, 'haupt'); f.kasten(x + 1, x + t - 2, y + 1, y + t - 2, 1, h, null); for (let i = 0; i * 2 < t; i++) f.kasten(x + i, x + t - 1 - i, y + i, y + t - 1 - i, 1 + h + i * 3, 3, 'akzent'); }
   return f;
@@ -74,7 +74,7 @@ function rakete(cm) {
   return f;
 }
 function tier(cm, art) {
-  const L = noppen(cm, 8, 34), f = new Form(), g = art === 'giraffe', d = art === 'dino', W = X(4, gerade(R(L * 0.34))), a = -W / 2, b = W / 2 - 1, bein = X(1, R(L * (g ? 0.34 : 0.17))) * 3, bw = X(1, Math.floor(W / 2) - 1), bl = X(1, R(L * 0.13)), k = X(3, R(L * 0.3)), h = X(1, R(L * (d ? 0.24 : 0.2))) * 3;
+  const L = noppen(cm, 8, 34), f = new Form(), g = art === 'giraffe', d = art === 'dino', W = X(4, gerade(R(L * 0.34))), a = -W / 2, b = W / 2 - 1, bein = X(1, R(L * (g ? 0.34 : 0.2))) * 3, bw = X(1, Math.floor(W / 2) - 1), bl = X(1, R(L * 0.13)), k = X(3, R(L * 0.3)), h = X(1, R(L * (d ? 0.2 : 0.14))) * 3;
   const x0 = X(1, k - 2), x1 = d ? R(L * 0.72) : L - 2;
   for (const x of [x0, x1 - bl + 1]) { f.kasten(x, x + bl - 1, a, a + bw - 1, 0, bein, 'haupt'); f.kasten(x, x + bl - 1, b - bw + 1, b, 0, bein, 'haupt'); }
   f.kasten(x0, x1, a, b, bein, 1, 'zweit'); f.kasten(x0, x1, a, b, bein + 1, h, 'haupt'); f.kasten(x0, x1, a, b, bein + 1 + h, 1, 'haupt');
@@ -117,24 +117,24 @@ function herz(cm) {
 
 /** mass: welche Kante die gewünschte Länge meint (0 = Länge, 2 = Höhe) */
 export const ARTEN = [
-  { id: 'flugzeug', name: 'Flugzeug', woerter: ['flugzeug', 'flieger', 'jet', 'düsen'], mass: 0, min: 8, max: 45, bau: (c) => flugzeug(c, 'normal') },
-  { id: 'segler', name: 'Segelflugzeug', woerter: ['segelflugzeug', 'segler', 'gleiter'], mass: 0, min: 8, max: 40, bau: (c) => flugzeug(c, 'segler') },
-  { id: 'doppel', name: 'Doppeldecker', woerter: ['doppeldecker', 'doppeldeckerflugzeug'], mass: 0, min: 10, max: 45, bau: (c) => flugzeug(c, 'doppel') },
-  { id: 'auto', name: 'Auto', woerter: [' auto', 'rennauto', 'wagen', 'rennwagen', 'taxi', 'polizeiauto'], mass: 0, min: 8, max: 32, bau: (c) => auto(c, 'auto') },
-  { id: 'laster', name: 'Lastwagen', woerter: ['lastwagen', 'laster', 'lkw', 'camion', 'kipper', 'truck'], mass: 0, min: 10, max: 32, bau: (c) => auto(c, 'laster') },
-  { id: 'zug', name: 'Lokomotive', woerter: ['lokomotive', ' lok ', ' zug', 'eisenbahn', 'dampflok'], mass: 0, min: 11, max: 38, bau: zug },
-  { id: 'boot', name: 'Schiff', woerter: ['boot', 'schiff', 'kutter', 'fähre'], mass: 0, min: 8, max: 38, bau: boot },
-  { id: 'rakete', name: 'Rakete', woerter: ['rakete', 'raumschiff', 'weltraum'], mass: 2, min: 7, max: 45, bau: rakete },
-  { id: 'haus', name: 'Haus', woerter: ['haus', 'häuschen', 'hütte', 'häusle', 'chalet'], mass: 0, min: 7, max: 32, bau: haus },
-  { id: 'turm', name: 'Turm', woerter: ['turm', 'leuchtturm'], mass: 2, min: 7, max: 45, bau: turm },
-  { id: 'schloss', name: 'Schloss', woerter: ['schloss', 'burg', 'ritterburg', 'festung'], mass: 0, min: 12, max: 35, bau: schloss },
-  { id: 'bruecke', name: 'Brücke', woerter: ['brücke', 'viadukt'], mass: 0, min: 10, max: 48, bau: bruecke },
-  { id: 'roboter', name: 'Roboter', woerter: ['roboter', 'robotter', 'mech'], mass: 2, min: 9, max: 40, bau: roboter },
-  { id: 'hund', name: 'Hund', woerter: ['hund', 'tier', 'katze', 'löwe', 'pferd', 'kuh'], mass: 0, min: 7, max: 27, bau: (c) => tier(c, 'hund') },
-  { id: 'dino', name: 'Drache', woerter: ['drache', 'drachen', 'dino', 'dinosaurier', 'saurier', 'krokodil'], mass: 0, min: 9, max: 27, bau: (c) => tier(c, 'dino') },
-  { id: 'giraffe', name: 'Giraffe', woerter: ['giraffe'], mass: 0, min: 7, max: 22, bau: (c) => tier(c, 'giraffe') },
-  { id: 'baum', name: 'Baum', woerter: ['baum', 'tanne', 'weihnachtsbaum', 'christbaum'], mass: 2, min: 6, max: 35, bau: baum },
-  { id: 'herz', name: 'Herz', woerter: ['herz'], mass: 0, min: 6, max: 32, bau: herz },
+  { id: 'flugzeug', farben: [['Weiss', 'Rot'], ['Rot', 'Blau'], ['Rot', 'Blau']], name: 'Flugzeug', woerter: ['flugzeug', 'flieger', 'jet', 'düsen'], mass: 0, min: 8, max: 45, bau: (c) => flugzeug(c, 'normal') },
+  { id: 'segler', farben: [['Weiss'], ['Weiss', 'Rot'], ['Rot']], name: 'Segelflugzeug', woerter: ['segelflugzeug', 'segler', 'gleiter'], mass: 0, min: 8, max: 40, bau: (c) => flugzeug(c, 'segler') },
+  { id: 'doppel', farben: [['Rot'], ['Weiss', 'Gelb'], ['Weiss']], name: 'Doppeldecker', woerter: ['doppeldecker', 'doppeldeckerflugzeug'], mass: 0, min: 10, max: 45, bau: (c) => flugzeug(c, 'doppel') },
+  { id: 'auto', farben: [['Rot', 'Blau', 'Gelb'], ['Weiss', 'Hellgrau'], ['Gelb', 'Weiss']], name: 'Auto', woerter: [' auto', 'rennauto', 'wagen', 'rennwagen', 'taxi', 'polizeiauto'], mass: 0, min: 8, max: 32, bau: (c) => auto(c, 'auto') },
+  { id: 'laster', farben: [['Orange', 'Gelb', 'Blau'], ['Hellgrau', 'Weiss'], ['Gelb']], name: 'Lastwagen', woerter: ['lastwagen', 'laster', 'lkw', 'camion', 'kipper', 'truck'], mass: 0, min: 10, max: 32, bau: (c) => auto(c, 'laster') },
+  { id: 'zug', farben: [['Schwarz', 'Blau'], ['Rot'], ['Gelb']], name: 'Lokomotive', woerter: ['lokomotive', ' lok ', ' zug', 'eisenbahn', 'dampflok'], mass: 0, min: 11, max: 38, bau: zug },
+  { id: 'boot', farben: [['Rot', 'Blau'], ['Weiss'], ['Rot', 'Gelb']], name: 'Schiff', woerter: ['boot', 'schiff', 'kutter', 'fähre'], mass: 0, min: 8, max: 38, bau: boot },
+  { id: 'rakete', farben: [['Weiss'], ['Rot'], ['Blau', 'Rot']], name: 'Rakete', woerter: ['rakete', 'raumschiff', 'weltraum'], mass: 2, min: 7, max: 45, bau: rakete },
+  { id: 'haus', farben: [['Weiss', 'Beige', 'Gelb'], ['Dunkelgrau', 'Grün'], ['Rot', 'Dunkelrot']], name: 'Haus', woerter: ['haus', 'häuschen', 'hütte', 'häusle', 'chalet'], mass: 0, min: 7, max: 32, bau: haus },
+  { id: 'turm', farben: [['Hellgrau', 'Weiss'], ['Rot', 'Dunkelgrau'], ['Rot']], name: 'Turm', woerter: ['turm', 'leuchtturm'], mass: 2, min: 7, max: 45, bau: turm },
+  { id: 'schloss', farben: [['Hellgrau'], ['Dunkelgrau'], ['Rot', 'Blau']], name: 'Schloss', woerter: ['schloss', 'burg', 'ritterburg', 'festung'], mass: 0, min: 12, max: 35, bau: schloss },
+  { id: 'bruecke', farben: [['Hellgrau'], ['Dunkelgrau'], ['Rot']], name: 'Brücke', woerter: ['brücke', 'viadukt'], mass: 0, min: 10, max: 48, bau: bruecke },
+  { id: 'roboter', farben: [['Hellgrau'], ['Blau', 'Rot'], ['Rot']], name: 'Roboter', woerter: ['roboter', 'robotter', 'mech'], mass: 2, min: 9, max: 40, bau: roboter },
+  { id: 'hund', farben: [['Braun', 'Beige'], ['Weiss', 'Beige'], ['Rot']], name: 'Hund', woerter: ['hund', 'tier', 'katze', 'löwe', 'pferd', 'kuh'], mass: 0, min: 7, max: 27, bau: (c) => tier(c, 'hund') },
+  { id: 'dino', farben: [['Grün', 'Rot'], ['Gelb', 'Beige'], ['Orange', 'Rot', 'Gelb']], name: 'Drache', woerter: ['drache', 'drachen', 'dino', 'dinosaurier', 'saurier', 'krokodil'], mass: 0, min: 9, max: 27, bau: (c) => tier(c, 'dino') },
+  { id: 'giraffe', farben: [['Gelb', 'Beige'], ['Braun'], ['Schwarz']], name: 'Giraffe', woerter: ['giraffe'], mass: 0, min: 7, max: 22, bau: (c) => tier(c, 'giraffe') },
+  { id: 'baum', farben: [['Grün', 'Dunkelgrün'], ['Braun'], ['Gelb']], name: 'Baum', woerter: ['baum', 'tanne', 'weihnachtsbaum', 'christbaum'], mass: 2, min: 6, max: 35, bau: baum },
+  { id: 'herz', farben: [['Rot'], ['Weiss', 'Rosa'], ['Weiss']], name: 'Herz', woerter: ['herz'], mass: 0, min: 6, max: 32, bau: herz },
 ];
 export const art = (id) => ARTEN.find((a) => a.id === id);
 export const formVon = (id, cm) => { const a = art(id); return a.bau(N(a.max, X(a.min, cm))).mitte(); };

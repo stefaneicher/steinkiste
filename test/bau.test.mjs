@@ -14,6 +14,7 @@ export function pruefe(form, plan, frei) {
 }
 for (const a of ARTEN) test('Vorlage ' + a.name, () => {
   const frei = probe(1.5), z = [];
-  for (const cm of [a.min, 14, 20]) { const f = formVon(a.id, cm), p = plane(f, kat, frei, { zeit: 1500 }); pruefe(f, p, frei); z.push(`${cm} cm: ${p.cm.map((x) => x.toFixed(0)).join('×')}, ${p.n} Teile, fehlt ${p.nFehlt}, Gruppen ${p.gruppen}, steht ${p.steht}`); assert.equal(p.gruppen, 1, a.id + ' ' + cm); assert.ok(p.steht, a.id + ' kippt ' + cm); }
+  for (const cm of [a.min, 14, 20]) { const f = formVon(a.id, cm), p = plane(f, kat, frei, { zeit: 1500 }); pruefe(f, p, frei); z.push(`${cm} cm: ${p.cm.map((x) => x.toFixed(0)).join('×')}, ${p.n} Teile, fehlt ${p.nFehlt}, Gruppen ${p.gruppen}, steht ${p.steht}`); assert.equal(p.gruppen, 1, a.id + ' ' + cm); assert.equal(p.nFehlt, 0); assert.ok(p.steht, a.id + ' kippt ' + cm); }
+  const f = formVon(a.id, 14), p = plane(f, kat, frei, { farbregel: 'auto', palette: a.farben }); pruefe(f, p, frei); z.push('Farben: ' + [...new Set(p.steine.map((b) => kat.farbe(b.c).name))].join('/') + ` fehlt ${p.nFehlt} Gr ${p.gruppen}`);
   console.log(a.name + ' | ' + z.join(' | '));
 });

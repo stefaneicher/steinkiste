@@ -1,0 +1,52 @@
+/** Verfolgt den Boden über Videobilder hinweg: Merkmale, Abgleich, robuste Homographie. */
+import { homographie, abb } from './bild.js';
+const PR = 4; // Radius der Merkmalsflecken
+function glatt(g) { // 5er-Binomialfilter
+  const { w, h, d } = g, t = new Float32Array(w * h), o = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x, a = (i) => d[y * w + Math.min(w - 1, Math.max(0, x + i))]; t[k] = (a(-2) + 4 * a(-1) + 6 * d[k] + 4 * a(1) + a(2)) / 16; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x, a = (i) => t[Math.min(h - 1, Math.max(0, y + i)) * w + x]; o[k] = (a(-2) + 4 * a(-1) + 6 * t[k] + 4 * a(1) + a(2)) / 16; }
+  return { w, h, d: o };
+}
+/** Ecken (Shi-Tomasi) gleichmässig verteilt, mit normiertem 9×9-Fleck als Beschreibung. */
+export function merkmale(g0, proFeld = 6, feld = 40) {
+  const g = glatt(g0), { w, h, d } = g, n = w * h, xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x, a = d[k + 1] - d[k - 1], b = d[k + w] - d[k - w]; xx[k] = a * a; yy[k] = b * b; xy[k] = a * b; }
+  const sum = (q) => { const s = new Float64Array((w + 1) * (h + 1)); for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x++) { r += q[y * w + x]; s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + r; } } return s; };
+  const A = sum(xx), B = sum(yy), C = sum(xy), R = 3, bx = (s, x, y) => s[(y + R + 1) * (w + 1) + x + R + 1] - s[(y - R) * (w + 1) + x + R + 1] - s[(y + R + 1) * (w + 1) + x - R] + s[(y - R) * (w + 1) + x - R], E = new Float32Array(n), m = PR * 2 + 2;
+  for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) { const a = bx(A, x, y), b = bx(B, x, y), c = bx(C, x, y); E[y * w + x] = (a + b) / 2 - Math.sqrt(((a - b) / 2) ** 2 + c * c); }
+  const P = [];
+  for (let fy = 0; fy < h; fy += feld) for (let fx = 0; fx < w; fx += feld) {
+    const l = []; for (let y = Math.max(m, fy); y < Math.min(h - m, fy + feld); y++) for (let x = Math.max(m, fx); x < Math.min(w - m, fx + feld); x++) { const k = y * w + x, v = E[k]; if (v > 40 && v >= E[k - 1] && v > E[k + 1] && v >= E[k - w] && v > E[k + w] && v >= E[k - w - 1] && v > E[k + w + 1]) l.push([v, x, y]); }
+    l.sort((a, b) => b[0] - a[0]); for (const q of l.slice(0, proFeld)) P.push(q);
+  }
+  return P.map(([, x, y]) => {
+    const f = new Float32Array(81); let s = 0, i = 0; for (let v = -PR; v <= PR; v++) for (let u = -PR; u <= PR; u++) { const q = d[(y + 2 * v) * w + x + 2 * u] ?? 0; f[i++] = q; s += q; }
+    s /= 81; let e = 0; for (i = 0; i < 81; i++) { f[i] -= s; e += f[i] * f[i]; } e = Math.sqrt(e) || 1; for (i = 0; i < 81; i++) f[i] /= e; return { x, y, f };
+  });
+}
+/** Paart Merkmale zweier Bilder und schätzt die Abbildung a → b. weit = grösste erwartete Verschiebung. */
+export function abgleich(A, B, weit = 160, vor = null, zufall = Math.random) {
+  const paare = [];
+  for (const p of A) {
+    const [ex, ey] = vor ? abb(vor, p.x, p.y) : [p.x, p.y]; let b1 = -1, b2 = -1, q = null;
+    for (const o of B) { if (Math.abs(o.x - ex) > weit || Math.abs(o.y - ey) > weit) continue; let s = 0; for (let i = 0; i < 81; i++) s += p.f[i] * o.f[i]; if (s > b1) { b2 = b1; b1 = s; q = o; } else if (s > b2) b2 = s; }
+    if (q && b1 > 0.75 && 1 - b1 < 0.8 * (1 - b2)) paare.push([[p.x, p.y], [q.x, q.y]]);
+  }
+  if (paare.length < 10) return null;
+  const drin = (H) => paare.filter(([a, b]) => { const c = abb(H, a[0], a[1]); return Math.abs(c[0] - b[0]) < 2.2 && Math.abs(c[1] - b[1]) < 2.2; }); let best = [];
+  for (let i = 0; i < 700; i++) {
+    const s = new Set(); while (s.size < 4) s.add(Math.floor(zufall() * paare.length)); const v = [...s].map((k) => paare[k]), H = homographie(v.map((q) => q[0]), v.map((q) => q[1]));
+    if (!H || H.some((x) => !isFinite(x)) || Math.abs(H[6]) > 0.003 || Math.abs(H[7]) > 0.003) continue; const d = H[0] * H[4] - H[1] * H[3]; if (d < 0.4 || d > 2.5) continue;
+    const l = drin(H); if (l.length > best.length) best = l; if (best.length > paare.length * 0.85 && i > 60) break;
+  }
+  if (best.length < Math.max(10, paare.length * 0.25)) return null;
+  let H = null; for (let i = 0; i < 3; i++) { const G = homographie(best.map((q) => q[0]), best.map((q) => q[1])); if (!G) break; H = G; const l = drin(H); if (l.length < 8) break; best = l; }
+  return H && { H, paare: paare.length, drin: best.length };
+}
+/** Wählt aus {t, schaerfe, H(Bild→mm), mitte:[x,y], weite(mm)} die Bilder, die zusammen alles scharf zeigen. */
+export function schluesselbilder(L, max = 24) {
+  const o = []; let i = 0;
+  while (i < L.length) { let j = i; while (j < L.length && Math.hypot(L[j].mitte[0] - L[i].mitte[0], L[j].mitte[1] - L[i].mitte[1]) < L[i].weite * 0.22) j++; let b = L[i]; for (let k = i; k < Math.max(j, i + 1); k++) if (L[k].schaerfe > b.schaerfe) b = L[k]; o.push(b); i = Math.max(j, i + 1); }
+  while (o.length > max) { let q = 0, m = 1e18; for (let k = 1; k < o.length - 1; k++) { const d = Math.hypot(o[k + 1].mitte[0] - o[k - 1].mitte[0], o[k + 1].mitte[1] - o[k - 1].mitte[1]); if (d < m) { m = d; q = k; } } o.splice(q, 1); }
+  return o;
+}
