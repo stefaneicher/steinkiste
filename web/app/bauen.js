@@ -11,7 +11,7 @@ const frei = () => { let f = Z.bestand.frei(); probe = !Z.kat.bau.some((b) => Z.
 const opt = () => ({ farbregel: W.farbregel, ohne: W.ohne, seed: W.seed });
 function regler() {
   const a = art(W.id); $('b-cm').min = a.min; $('b-cm').max = a.max; W.cm = Math.max(a.min, Math.min(a.max, Math.round(W.cm))); $('b-cm').value = W.cm; $('b-cmtext').textContent = `etwa ${W.cm} cm ${a.mass === 2 ? 'hoch' : 'lang'}`;
-  for (const b of $('b-arten').children) b.setAttribute('aria-pressed', String(b.dataset.id === W.id && !W.entwurf)); $('b-farbe').value = String(W.farbregel); $('b-ki').hidden = !Z.einst.schluessel;
+  for (const b of $('b-arten').children) { const an = b.dataset.id === W.id && !W.entwurf, l = b.parentElement; if (an && b.getAttribute('aria-pressed') !== 'true' && l.scrollWidth > l.clientWidth) l.scrollTo({ left: b.offsetLeft - l.offsetLeft - l.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); b.setAttribute('aria-pressed', String(an)); } $('b-farbe').value = String(W.farbregel); $('b-ki').hidden = !Z.einst.schluessel;
 }
 /** Text lesen und Regler danach stellen. Gibt false zurück, wenn keine Vorlage passt. */
 function lies() {

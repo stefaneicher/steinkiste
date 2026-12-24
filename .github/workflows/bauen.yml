@@ -45,6 +45,7 @@ jobs:
         with: { path: ~/.android/debug.keystore, key: testschluessel-1 }
       - run: gradle --no-daemon assembleDebug
         working-directory: android
+        env: { ANDROID_USER_HOME: /home/runner/.android }
       - name: Inhalt der App prüfen
         run: |
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk > /tmp/inhalt.txt; tail -1 /tmp/inhalt.txt
