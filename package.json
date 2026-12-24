@@ -1,1 +1,10 @@
-{ "name": "steinkiste", "private": true, "type": "module", "scripts": { "test": "node --test test/*.test.mjs", "start": "node werkzeug/server.mjs" } }
+{
+  "name": "steinkiste",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node werkzeug/server.mjs"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

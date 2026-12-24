@@ -15,7 +15,7 @@ async function holeErkenner(melde) {
   const ort = await import('../fremd/ort/ort.wasm.min.mjs'), teile = [['fremd/ort/ort-wasm-simd-threaded.wasm', 14.8], ['netze/finder.onnx', 3], ['netze/namen.onnx', 8]], sum = teile.reduce((s, t) => s + t[1], 0); let da = 0;
   const bin = [];
   for (const [p, mb] of teile) {
-    const r = await fetch(new URL(p, wurzel)); if (!r.ok) throw new Error('Datei fehlt: ' + p);
+    const r = await fetch(new URL(p, wurzel)); if (!r.ok) throw new Error(p.endsWith('.onnx') && r.status === 404 ? 'Die Teile-Erkennung ist in dieser Fassung noch nicht eingebaut.' : 'Datei fehlt: ' + p);
     const l = r.body.getReader(), s = []; let n = 0; for (;;) { const { done, value } = await l.read(); if (done) break; s.push(value); n += value.length; melde('Erkennung laden', Math.min(1, (da + Math.min(mb, n / 1e6)) / sum)); }
     const a = new Uint8Array(n); let o = 0; for (const x of s) { a.set(x, o); o += x.length; } bin.push(a.buffer); da += mb;
   }

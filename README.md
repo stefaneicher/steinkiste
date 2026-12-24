@@ -49,8 +49,8 @@ python training/namen.py 8 0.002
 python training/ausgabe.py web/netze finder namen
 ```
 
-## Quellen
+## Lizenz
 
-Teileformen: [LDraw.org](https://www.ldraw.org), CC BY 4.0. Teile-, Farb- und Setdaten: [Rebrickable](https://rebrickable.com). Bodenbilder fürs Training: ambientCG, CC0. Startgewichte: timm, Apache 2.0. Laufzeit: ONNX Runtime Web, MIT. Schrift: Rubik, OFL. Freie Entwürfe: Anthropic SDK, MIT.
+Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Der Quelltext ist einsehbar, darf aber ohne Erlaubnis nicht kopiert oder weiterverwendet werden. Für Bestandteile von Dritten gelten deren Lizenzen, siehe [FREMDLIZENZEN.md](FREMDLIZENZEN.md).
 
 Steinkiste ist ein privates Projekt und gehört nicht zur LEGO Gruppe. LEGO® ist eine Marke der LEGO Gruppe.
