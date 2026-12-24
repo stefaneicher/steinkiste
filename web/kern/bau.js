@@ -37,7 +37,7 @@ class Leger {
     let g = 0, m = 0; for (const [b, u] of this.wurzel) { if (b === u) g++; if (b.fehlt) m += b.a * b.b * b.h > 8 ? 1.5 : 1; }
     return m * 10 + (g - 1) * 8;
   }
-  fuelle(zellen, wt = 12) {
+  fuelle(zellen, wt = 12, stein = 1.8, rausch = 6) {
     const neu = [], { m, cov, r, have } = this;
     for (const [x, y, z] of zellen) {
       if (cov.has(K(x, y, z))) continue;
@@ -49,7 +49,7 @@ class Leger {
           if (ok) { const u = cov.get(K(x + i, y + j, z - 1)), o = cov.get(K(x + i, y + j, z + t.h)); if (u) un.add(this.finde(u)); if (o) un.add(this.finde(o)); }
         }
         if (!ok) continue;
-        const s = a * b * (t.h === 3 ? 1.8 : 1) + (un.size > 1 ? un.size * wt : 0) + r() * 6;
+        const s = a * b * (t.h === 3 ? stein : 1) + (un.size > 1 ? un.size * wt : 0) + r() * rausch;
         if (s > as) { as = s; alt = [t, a, b, fl[0]]; }
         for (let ci = 0; ci < fl.length; ci++) { const c = fl[ci], n = have[t.i + '|' + c]; if (n > 0) { const q = s + Math.min(n, 20) * 0.08 + (zone === 'glas' && this.farben.klar.has(c) ? 14 : 0) + (zone === 'augen' ? -ci * 9 : 0); if (q > sc) { sc = q; best = [t, a, b, c]; } } }
       }
@@ -77,7 +77,8 @@ class Leger {
       const zs = []; for (const b of alt) this.zellen(b, (k) => zs.push(U(k)));
       for (const b of alt) this.weg(b); this.verbinde();
       const q = r(); zs.sort(q < 0.5 ? (a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1] : (a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
-      const neu = this.fuelle(zs), p = this.verbinde();
+      // Manchmal lieber flache Platten: Sie greifen über mehrere Lagen ineinander und halten Überstände
+      const flach = r() < 0.35, neu = this.fuelle(zs, flach ? 30 : 12, flach ? 0.4 : 1.8, r() < 0.3 ? 16 : 6), p = this.verbinde();
       if (p <= this.punkte) this.punkte = p; else { for (const b of neu) this.weg(b); for (const b of alt) this.hin(b); this.verbinde(); }
     }
     return this;
@@ -129,6 +130,7 @@ export function plane(form, kat, frei, { farbregel = 'egal', palette = null, ohn
     }
   }
   const l = [];
+  if (palette && farbregel !== 'egal') { const p = new Leger(form, kat.bau, frei, opt[0], seed).start().repariere(1500, Date.now() + zeit * 0.35); if (!p.punkte) return p.fertig(form); } // zuerst die gewünschten Farben ernsthaft versuchen
   for (let i = 0; i < 3; i++) for (const f of opt) { if (l.length && Date.now() > ende - zeit * 0.45) break; const p = new Leger(form, kat.bau, frei, f, seed + i * 977).start(); if (!p.punkte) return p.fertig(form); l.push(p); }
   l.sort((a, b) => a.punkte - b.punkte);
   for (const p of l.slice(0, 3)) if (!p.repariere(4000, ende - (l.length > 1 ? zeit * 0.1 : 0)).punkte) return p.fertig(form);
