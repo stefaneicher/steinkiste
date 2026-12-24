@@ -84,5 +84,6 @@ jobs:
         with: { name: steinkiste-android, path: apk }
       - run: |
           mv apk/app-debug.apk "steinkiste-$GITHUB_REF_NAME.apk"
-          gh release create "$GITHUB_REF_NAME" "steinkiste-$GITHUB_REF_NAME.apk" --prerelease --title "Steinkiste $GITHUB_REF_NAME" --notes-file "docs/release/$GITHUB_REF_NAME.md"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --prerelease --title "Steinkiste $GITHUB_REF_NAME" --notes-file "docs/release/$GITHUB_REF_NAME.md"
+          gh release upload "$GITHUB_REF_NAME" "steinkiste-$GITHUB_REF_NAME.apk" --clobber
         env: { GH_TOKEN: '${{ github.token }}' }
