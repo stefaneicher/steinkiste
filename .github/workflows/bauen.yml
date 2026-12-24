@@ -45,6 +45,11 @@ jobs:
         with: { path: ~/.android/debug.keystore, key: testschluessel-1 }
       - run: gradle --no-daemon assembleDebug
         working-directory: android
+      - name: Inhalt der App prüfen
+        run: |
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk > /tmp/inhalt.txt; tail -1 /tmp/inhalt.txt
+          for f in index.html app/haupt.js kern/bau.js daten/katalog.json daten/teile.webp fremd/ort/ort-wasm-simd-threaded.wasm; do grep -q "assets/$f" /tmp/inhalt.txt || { echo "::error::$f fehlt"; exit 1; }; done
+          for f in netze/finder.onnx netze/namen.onnx daten/sets/index.json; do grep "assets/$f" /tmp/inhalt.txt || echo "::warning::$f fehlt"; done
       - uses: actions/upload-artifact@v4
         with: { name: steinkiste-android, path: android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
   seite:
