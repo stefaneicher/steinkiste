@@ -21,7 +21,12 @@ export function stuecke(F, K, w, h, mmProPixel) {
   return o.map((s, i) => ({ ...s, i, haufen: wurzel(i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
-function einfarbig(bild, Hi, r, gain) { const s = entzerre(bild, Hi, r.x - r.w / 2, r.y - r.h / 2, 24, 24, 24 / Math.max(r.w, r.h), gain), g = []; for (let i = 0; i < 576; i++) if ((i % 24) < (24 * r.w) / Math.max(r.w, r.h) && i / 24 < (24 * r.h) / Math.max(r.w, r.h)) g.push((s.d[i] + s.d[i + 576] + s.d[i + 1152]) / 3); g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.9)] - g[Math.floor(g.length * 0.1)] < 0.05 && g[g.length >> 1] > 0.75; }
+/** Leere Stelle auf dem Blatt a? r: Fund in mm. */
+export function einfarbig(bild, Hi, r, a, gain) {
+  const m = 9, x0 = Math.max(a.x0 + m, r.x - r.w / 2), y0 = Math.max(a.y0 + m, r.y - r.h / 2), w = Math.min(a.x1 - m, r.x + r.w / 2) - x0, h = Math.min(a.y1 - m, r.y + r.h / 2) - y0; if (w < 3 || h < 3) return false; // nur was auf dem Blatt liegt, der Blattrand zählt nicht
+  const l = Math.max(w, h), s = entzerre(bild, Hi, x0, y0, 24, 24, 24 / l, gain), g = []; for (let i = 0; i < 576; i++) if (i % 24 < (24 * w) / l && i / 24 < (24 * h) / l) g.push((s.d[i] + s.d[i + 576] + s.d[i + 1152]) / 3);
+  g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.9)] - g[Math.floor(g.length * 0.1)] < 0.05 && g[g.length >> 1] > 0.75;
+}
 /** Gilt ein Vorschlag ohne Nachfrage? Bei diesen Schwellen stimmen Form und Farbe zusammen in rund vier von fünf Fällen. */
 export const sicher = (d) => d.vorschlaege[0].p > 0.75 && d.pFarbe > 0.7;
 /**
@@ -64,7 +69,7 @@ export class Erkenner {
     const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
     for (const s of stuecke(F, K, w, h, z)) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
-      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, gain)))) continue; // leere Stelle auf dem Blatt
+      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }

@@ -7,7 +7,7 @@ import { verstehe } from '../web/kern/wunsch.js';
 import { ARTEN } from '../web/kern/modelle.js';
 import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
-import { stuecke, verschmelze, Erkenner, lichtkarte, bestaetigt } from '../web/kern/erkennung.js';
+import { einfarbig, stuecke, verschmelze, Erkenner, lichtkarte, bestaetigt } from '../web/kern/erkennung.js';
 import { findeA4, massstab, umkehr, mal, abb, homographie, grau, unruhe } from '../web/kern/bild.js';
 import { merkmale, abgleich, wiedererkennen, schluesselbilder } from '../web/kern/video.js';
 import { Verfolger, Schau } from '../web/kern/live.js';
@@ -78,6 +78,11 @@ test('Video: Stück vor dem Blatt wird nachträglich vermessen', () => {
 test('Blatt mit Blaustich zählt, eine Platte mit Noppen nicht', () => {
   const s = boden(), H = lage(130, 150, 280, 0.2, 0.05), blau = kamera((x, y) => (x >= 0 && x <= 210 && y >= 0 && y <= 297 ? [159, 190, 228] : s(x, y)), H, 640, 480), e = findeA4(blau); assert.ok(e, 'gefunden'); assert.ok(unruhe(blau, e) < 0.02);
   const platte = kamera((x, y) => (x >= 0 && x <= 210 && y >= 0 && y <= 297 ? (Math.hypot((x % 8) - 4, (y % 8) - 4) < 2.5 ? [190, 190, 195] : [150, 150, 155]) : s(x, y)), H, 640, 480); assert.ok(unruhe(platte, e) > 0.05);
+});
+test('Leere Stelle am Blattrand ist kein Teil, ein Stein auf dem Blatt schon', () => {
+  const s = boden(), H = lage(130, 150, 280, 0.2, 0.05), blatt = { x0: -6, y0: -6, x1: 216, y1: 303 }, bild = kamera((x, y) => (Math.hypot(x - 105, y - 150) < 8 ? [200, 30, 30] : x >= 0 && x <= 210 && y >= 0 && y <= 297 ? [235, 235, 235] : s(x, y)), H, 640, 480), Hi = umkehr(massstab(findeA4(bild)));
+  const leer = (x, y, w, h) => einfarbig(bild, Hi, { x, y, w, h }, blatt, [1, 1, 1]);
+  assert.ok(leer(5, 100, 35, 72), 'ragt über den Rand'); assert.ok(leer(60, 60, 30, 30)); assert.ok(!leer(105, 150, 18, 18), 'Stein');
 });
 test('Video: einmaliger Fund an oft gesehener Stelle fällt weg', () => {
   const S = Array.from({ length: 6 }, () => ({ bild: { w: 640, h: 480 }, H: [0.5, 0, 0, 0, 0.5, 0, 0, 0, 1] })), r = (x, sichten, w = 16) => ({ x, y: 100, w, h: w, sichten });

@@ -12,7 +12,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 **Android:** Die APK-Datei der neusten [Version](https://github.com/stefaneicher/steinkiste/releases) laden und installieren. Zwischenstände liegen unter *Actions* beim neusten grünen Lauf «Bauen» als `steinkiste-android`.
 
-**Im Netz:** Einmalig unter *Settings → Pages → Source* «GitHub Actions» wählen. Ab dem nächsten Lauf steht die Web-App unter https://stefaneicher.github.io/steinkiste/ und lässt sich auf dem Handy zum Startbildschirm hinzufügen. Sie funktioniert danach auch ohne Netz.
+**Im Netz:** https://stefaneicher.github.io/steinkiste/ öffnen und auf dem Handy zum Startbildschirm hinzufügen. Danach funktioniert die App auch ohne Netz. Jeder Stand auf `main`, der die Prüfungen besteht, wird dort automatisch veröffentlicht.
 
 ## So erfasst man gut
 
@@ -27,7 +27,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 ## Wie gut das klappt
 
-Auf künstlichen Testfotos findet die App 93 % der Teile, und bei 80 % davon stimmt der erste Vorschlag für die Form. Auf echten Fotos ist sie schwächer. Alle Messwerte und Grenzen stehen im [Konzept](https://stefaneicher.github.io/steinkiste/konzept/#machbar).
+Auf künstlichen Testfotos findet die App 93 % der Teile, und bei 80 % davon stimmt der erste Vorschlag für die Form. Auf echten Aufnahmen findet sie einzeln liegende Teile fast immer, die Form stimmt aber nur bei rund 60 % auf Anhieb. Alle Messwerte und Grenzen stehen im [Konzept](https://stefaneicher.github.io/steinkiste/konzept/#echt).
 
 ## Aufbau
 
