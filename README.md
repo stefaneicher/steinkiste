@@ -48,7 +48,7 @@ Der **Bauplaner** f체llt eine Form Lage um Lage mit Steinen aus dem Bestand, pr�
 
 ## Netze neu trainieren
 
-Gelernt wird nur an k체nstlichen Bildern: echte Teileformen, zuf채llig hingelegt, mit Licht, Schatten und Kamerafehlern gezeichnet. In einem Arbeitsordner mit `rb/` (CSV-Dateien von Rebrickable) und `ld/` (LDraw-Bibliothek):
+Gelernt wird nur an k체nstlichen Bildern: echte Teileformen, zuf채llig hingelegt, mit Licht, Schatten und Kamerafehlern gezeichnet. Dazu kommen Dinge, die keine Steine sind, etwa Stoff, Papier und Schn체re (`stoer.py`). In einem Arbeitsordner mit `rb/` (CSV-Dateien von Rebrickable) und `ld/` (LDraw-Bibliothek):
 
 ```sh
 cc -O3 -march=native -shared -fPIC -o training/sz.so training/sz.c -lm

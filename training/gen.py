@@ -2,6 +2,7 @@
 import numpy as np,ctypes,pickle,json,cv2,sys,os,time
 sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)));cv2.setNumThreads(1)
 from lage import poses  # stabile Liegepositionen
+import stoer
 L=ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)),'sz.so'));f=lambda d:np.ctypeslib.ndpointer(d,flags='C')
 L.szene.argtypes=[f('f4'),f('i4'),f('i4'),ctypes.c_int,ctypes.c_int]+[ctypes.c_float]*5+[f('f4'),f('f4'),f('i4'),f('i2'),f('f4')]
 KJ=json.load(open('data/klassen.json'));KL,FB=KJ['klassen'],KJ['farben'];FI={c['id']:i for i,c in enumerate(FB)}
@@ -27,10 +28,10 @@ def texturen(n=420):
         im=cv2.resize(im,(512,512))[...,::-1].copy();(W if any(w in s for w in('wood','floor','plank','parquet')) else T).append(im)
     return W,T
 class G:
-    def __init__(s,seed,W=None,T=None,px=.25,n=800,extra=()):
+    def __init__(s,seed,W=None,T=None,px=.25,n=800,extra=(),schwer=True):
         s.r=np.random.default_rng(seed);s.P=lade();s.W,s.T=(W,T) if W is not None else texturen();s.px=px;s.n=n;s.extra=list(extra)
         q=np.array([k['n'] for k in KL],float)**.35;s.q=q/q.sum()
-        s.ziel=None
+        s.sperre=[];s.schwer=schwer;s.male=True;p=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/daten/teile.webp');s.bilder=cv2.imread(p,-1) if os.path.exists(p) else None
     def boden(s):
         r=s.r;n=s.n;u=r.random()
         if s.extra and u<.12:t=s.extra[r.integers(len(s.extra))]
@@ -41,21 +42,32 @@ class G:
         z=r.uniform(.5,1.6);M=cv2.getRotationMatrix2D((256,256),r.uniform(0,360),z*n/512*1.0);M[:,2]+=r.uniform(-300,300,2)+(n-512)/2
         o=cv2.warpAffine(t,M,(n,n),borderMode=cv2.BORDER_REFLECT).astype('f4')/255;g=r.uniform(.6,1.5)
         o=np.clip(o,0,1)**g
-        if r.random()<.35:o=o*.6+.4*r.uniform(.4,.95)   # heller, flauer Boden
+        u=r.random()
+        if u<.25:o=o*.6+.4*r.uniform(.4,.95)   # heller, flauer Boden
+        elif u<.5 and s.schwer:o=np.clip((o-o.mean((0,1)))*r.uniform(.3,1)+np.array([r.uniform(.7,.95),r.uniform(.58,.85),r.uniform(.42,.75)]),0,1).astype('f4')   # helles Holz
         return o
     def szene(s,dicht=None):
-        r=s.r;n=s.n;mm=n*s.px;tri=[];tc=[];off=[0];info=[];inst=[];far=[];kreise=[];ziel=r.uniform(.1,.55) if dicht is None else dicht;fl=0;v=0
+        r=s.r;n=s.n;mm=n*s.px;tri=[];tc=[];off=[0];info=[];inst=[];far=[];kreise=list(s.sperre);ziel=r.uniform(.1,.55) if dicht is None else dicht;fl=0;v=0
         sicht=min(abs(r.normal(0,.38)),.95);w=r.uniform(0,6.283);sx,sy=sicht*np.cos(w),sicht*np.sin(w)
-        eng=r.uniform(.72,1.05)
+        eng=r.uniform(.72,1.05);B=s.boden();stoer_=stoer.male(B,r,s.px,s.T,s.bilder) if s.schwer and s.male and r.random()<.75 else np.zeros((n,n),bool);bm=B.mean((0,1));naeh=np.argsort(np.abs(RGB-bm).sum(1)+9*TR)[:6];anleg=s.schwer and r.random()<.4;huellen=[]
         while fl<ziel*mm*mm and v<160:
             v+=1;k=int(r.choice(len(KL),p=s.q));V=s.P[k];ps,c=V[0 if len(V)==1 or r.random()<.7 else 1]
             T=ps[r.choice(len(ps),p=[(x[1]+.12)/(1+.12*len(ps)) for x in ps])][0];a=r.uniform(0,6.283);R=np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]],'f4')
             T=T@R.T;q=T.reshape(-1,3);lo,hi=q.min(0),q.max(0);e=hi-lo
             if max(e[:2])>mm*.75:continue
             rad=np.hypot(*(q[:,:2]-(lo+hi)[:2]/2).T).max();x,y=r.uniform(-.05,1.05,2)*mm
-            if any(np.hypot(x-X,y-Y)<(rad+R2)*eng for X,Y,R2 in kreise):continue
+            if anleg:  # Teile dürfen sich berühren: nach Umriss statt nach Kreis prüfen
+                P=cv2.convexHull(q[:,:2]-(lo+hi)[:2]/2)[:,0].astype('f4');stoss=lambda x,y,l:any(np.hypot(x-X,y-Y)<rad+R2 and cv2.intersectConvexConvex(P+np.float32([x,y]),Q)[0]>1. for X,Y,R2,Q in l)
+                if huellen and r.random()<.5:
+                    j=huellen[r.integers(len(huellen))];b=r.uniform(0,6.283);t0,t1=0.,j[2]+rad
+                    for _ in range(9):t=(t0+t1)/2;t0,t1=(t,t1) if stoss(j[0]+t*np.cos(b),j[1]+t*np.sin(b),[j]) else (t0,t)
+                    t1+=r.uniform(0,.8);x,y=j[0]+t1*np.cos(b),j[1]+t1*np.sin(b)
+                if stoss(x,y,huellen) or any(np.hypot(x-X,y-Y)<rad+R2 for X,Y,R2 in s.sperre):continue
+                huellen.append((x,y,rad,P+np.float32([x,y])))
+            elif any(np.hypot(x-X,y-Y)<(rad+R2)*eng for X,Y,R2 in kreise):continue
             kreise.append((x,y,rad));T=T+np.array([x,y,0],'f4')-np.array([*(lo+hi)[:2]/2,lo[2]],'f4');tri.append(T);tc.append(c);off.append(off[-1]+len(T))
             fa=KL[k]['farben'];p=np.array([m**.5 if cc in FI else 0 for cc,m in fa]);col=FI[fa[r.choice(len(fa),p=p/p.sum())][0]] if r.random()<.75 and p.sum()>0 else int(r.integers(len(FB)))
+            if s.schwer and r.random()<.1:col=int(naeh[r.integers(6)])   # fast wie der Boden
             info.append((k,col));inst.append(len(info)-1);far.append(col);fl+=4*rad*rad*.5
             if r.random()<.1:  # zusammengesteckt: weitere Teile obendrauf
                 top=float(e[2])
@@ -67,19 +79,24 @@ class G:
                     inst.append(len(info)-1);far.append(int(r.integers(len(FB))));info[-1]=(len(KL),col);top+=float(h2[2]-l2[2])*r.integers(0,2)
         if not tri:return None
         N=n;D=np.empty((N,N),'f4');NN=np.empty((N,N,3),'f4');I=np.empty((N,N),'i4');C=np.empty((N,N),'i2');VS=np.empty((N,N),'f4')
-        la=r.uniform(0,6.283);lt=r.uniform(.2,1.9);lx,ly=lt*np.cos(la),lt*np.sin(la)
+        hart=s.schwer and r.random()<.3;la=r.uniform(0,6.283);lt=r.uniform(.2,1.9);lx,ly=lt*np.cos(la),lt*np.sin(la)
         L.szene(np.concatenate(tri),np.concatenate(tc),np.array(off,'i4'),len(tri),N,s.px,sx,sy,lx,ly,D,NN,I,C,VS)
-        fg=I>=0;B=s.boden();cols=np.array(far);A=np.empty((N,N,3),'f4');J=RGB*r.uniform(.94,1.06,(len(RGB),3));A[fg]=J[cols[I[fg]]]
+        fg=I>=0;s.stoer=stoer_&~fg;cols=np.array(far);A=np.empty((N,N,3),'f4');J=RGB*r.uniform(.94,1.06,(len(RGB),3));A[fg]=J[cols[I[fg]]]
         for c in np.unique(C[fg]):
             if c!=16:A[fg&(C==c)]=LDC.get(int(c),(.5,.5,.5))
         A[~fg]=B[~fg];A=np.clip(A,0,1)**2.2
-        l=np.array([lx,ly,1])/np.sqrt(lt*lt+1);nl=np.maximum(NN@l.astype('f4'),0);VS=cv2.GaussianBlur(VS,(0,0),r.uniform(.6,7))
-        amb=r.uniform(.12,.7);h=np.array([-sx,-sy,1]);h/=np.linalg.norm(h);h=h+l;h/=np.linalg.norm(h);sp=np.maximum(NN@h.astype('f4'),0)**r.uniform(15,60)*r.uniform(0,.5)*fg*VS
+        l=np.array([lx,ly,1])/np.sqrt(lt*lt+1);nl=np.maximum(NN@l.astype('f4'),0);VS=cv2.GaussianBlur(VS,(0,0),r.uniform(.6,2.5 if hart else 7))
+        amb=r.uniform(.08,.3) if hart else r.uniform(.12,.7);h=np.array([-sx,-sy,1]);h/=np.linalg.norm(h);h=h+l;h/=np.linalg.norm(h);sp=np.maximum(NN@h.astype('f4'),0)**r.uniform(15,60)*r.uniform(0,.5)*fg*VS
         ao=1-.35*cv2.GaussianBlur(fg.astype('f4'),(0,0),3/s.px)*(~fg)
         O=A*((amb*ao*(.75+.25*NN[...,2]))+(1-amb)*1.25*nl*VS)[...,None]+sp[...,None]
         tr=np.zeros((N,N),bool);tr[fg]=TR[cols[I[fg]]]&(C[fg]==16)
         if tr.any():
             bo=(B**2.2)*((amb+(1-amb)*np.maximum(VS,.6)))[...,None];O[tr]=.45*O[tr]+.55*bo[tr]*(.4+.6*J[cols[I[tr]]])+sp[tr][:,None]*.3
+        if s.schwer and r.random()<.2:  # Schatten einer Person oder eines Möbels
+            k=stoer.flaeche(r,N,s.px,r.uniform(60,300));O*=1-r.uniform(.2,.65)*cv2.GaussianBlur(k,(0,0),r.uniform(1,30))[...,None]
+        if hart:  # Lampe: heller Fleck, warmes Licht, Schleier über dunklen Teilen
+            yy,xx=np.mgrid[:N,:N].astype('f4')/N;x,y=r.uniform(-.5,1.5,2);O*=(r.uniform(.5,.9)+r.uniform(.3,1.1)*np.exp(-((xx-x)**2+(yy-y)**2)/r.uniform(.3,1.5)))[...,None]
+        if s.schwer and r.random()<.35:v=r.uniform(.01,.13);O=O*(1-v)+v*np.array([1,.95,.85],'f4')*fg[...,None]+v*.5*(~fg)[...,None]*O
         # Kamera: Licht, Weissabgleich, Unschärfe, Rauschen, JPEG
         g=1+r.uniform(-.35,.35)*np.linspace(-1,1,N)[None,:,None]+r.uniform(-.35,.35)*np.linspace(-1,1,N)[:,None,None]
         O=O*g.astype('f4')*r.uniform(.65,1.35)*np.array([r.uniform(.9,1.15),1,r.uniform(.75,1.1)],'f4');O=np.clip(O,0,1.3);O=np.minimum(O,1)**(1/2.2)
@@ -88,6 +105,8 @@ class G:
         if k<1:O=cv2.resize(O,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)
         if r.random()<.5:O=cv2.GaussianBlur(O,(0,0),r.uniform(.3,1.1))
         if r.random()<.3:u=cv2.GaussianBlur(O,(0,0),1.2);O=np.clip(O+(O-u)*r.uniform(.3,1.5),0,1)
+        if s.schwer and r.random()<.12:  # verwackelt
+            l=int(r.integers(3,8));K=cv2.warpAffine(np.repeat((np.arange(l)==l//2)[None].astype('f4'),l,0),cv2.getRotationMatrix2D((l//2,l//2),r.uniform(0,180),1),(l,l));O=cv2.filter2D(O,-1,K/K.sum())
         O=np.clip(O*255+r.normal(0,r.uniform(0,6),O.shape),0,255).astype('u1')
         if r.random()<.7:O=cv2.imdecode(cv2.imencode('.jpg',O[...,::-1],[1,int(r.integers(45,95))])[1],1)[...,::-1]
         O=cv2.resize(O,(N,N),interpolation=cv2.INTER_LINEAR)
@@ -105,10 +124,17 @@ class G:
             e=max(x1-x0,y1-y0)+1;q=e*s.r.uniform(1.08,1.4)+s.r.uniform(0,3)/s.px;cx,cy=(x0+x1)/2+s.r.normal(0,.03)*e,(y0+y1)/2+s.r.normal(0,.03)*e
             M=np.array([[sz/q,0,sz/2-cx*sz/q],[0,sz/q,sz/2-cy*sz/q]]);cr=cv2.warpAffine(O if q<sz*2 else cv2.blur(O,(int(q/sz),)*2),M,(sz,sz),flags=cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
             out.append((cr,k,c,q*s.px*s.r.normal(1,.02)))
+        if s.stoer.any():  # Dinge, die keine Steine sind, eng umrahmt wie vom Finder
+            m,_,st,ce=cv2.connectedComponentsWithStats(s.stoer.astype('u1'));w=[j for j in range(1,m) if st[j,4]>60];s.r.shuffle(w)
+            for j in w[:2]:
+                e=max(st[j,2:4]);z=1. if e*s.px<70 else s.r.uniform(.15,1);q=max(e*z*s.r.uniform(1.05,1.5),24);ys2,xs2=(ce[j][1],ce[j][0]) if z==1 else (st[j,1]+s.r.random()*st[j,3],st[j,0]+s.r.random()*st[j,2])
+                if (I[max(int(ys2-q/3),0):int(ys2+q/3)+1,max(int(xs2-q/3),0):int(xs2+q/3)+1]>=0).mean()>.02 or not(q/3<xs2<N-q/3 and q/3<ys2<N-q/3):continue
+                M=np.array([[sz/q,0,sz/2-xs2*sz/q],[0,sz/q,sz/2-ys2*sz/q]]);out.append((cv2.warpAffine(O if q<sz*2 else cv2.blur(O,(int(q/sz),)*2),M,(sz,sz),flags=cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE),len(KL)+1,0,q*s.px))
         if s.r.random()<.7:  # leerer Boden oder Schatten
             for _ in range(20):
                 q=int(s.r.integers(24,200));x,y=s.r.integers(0,N-q,2);w=I[y:y+q,x:x+q]
                 if (w[q//6:-q//6,q//6:-q//6]>=0).any():continue
+                if s.stoer.any() and not s.stoer[y:y+q,x:x+q].any() and _<17:continue   # lieber etwas, das kein Stein ist
                 out.append((cv2.resize(O[y:y+q,x:x+q],(sz,sz),interpolation=cv2.INTER_AREA if q>sz else cv2.INTER_LINEAR),len(KL)+1,0,q*s.px));break
         return out
 if __name__=='__main__':
