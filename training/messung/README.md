@@ -1,6 +1,12 @@
-# Messung zum Teile-Index
+# Messungen zum Konzept
 
-Wegwerf-Skripte zum Kapitel «Teile-Index» im Entwurf, keine App-Bausteine.
+Skripte zu den Zahlen im Konzept (`web/konzept/`), keine App-Bausteine.
+
+## Set finden
+
+`setsuche.py` prüft, wie viele erkannte Steine es braucht, um ein Set zu finden: `python3 training/messung/setsuche.py web/daten/sets`. Nötig sind numpy, scipy und die Setlisten aus `training/sets.py`. Dauert etwa eine Minute.
+
+## Teile-Index
 
 - `load.py` liest die 3D-Teile aus [codepawl/ldraw-bricks-glb](https://huggingface.co/datasets/codepawl/ldraw-bricks-glb) (`data/train-*.parquet` als `data/t.parquet`)
 - `r.c` zeichnet ein Teil von oben: `gcc -O3 -shared -fPIC -o ix/r.so ix/r.c -lm`

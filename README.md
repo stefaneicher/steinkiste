@@ -2,13 +2,15 @@
 
 Klemmbausteine auf dem Boden ausbreiten, fotografieren oder filmen, und die App weiss, was da ist. Danach sagst du, was du bauen willst, und bekommst einen Bauplan aus genau diesen Steinen.
 
+**[Zum Konzept](https://stefaneicher.github.io/steinkiste/konzept/):** was die App macht, wie die Erkennung funktioniert, wie gut sie heute ist und was als Nächstes kommt. Die Seite liegt in `web/konzept/`. Dieses README beschreibt nur, wie man die App startet, benutzt und baut.
+
 Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf dem Gerät, Fotos verlassen es nie.
 
 ## Ausprobieren
 
 **Im Browser, lokal:** `npm start`, dann http://localhost:8080 öffnen. Es braucht nur Node 22, keine Installation.
 
-**Android:** Auf GitHub unter *Actions* den neusten grünen Lauf «Bauen» öffnen und unten `steinkiste-android` laden. Darin liegt `app-debug.apk`.
+**Android:** Die APK-Datei der neusten [Version](https://github.com/stefaneicher/steinkiste/releases) laden und installieren. Zwischenstände liegen unter *Actions* beim neusten grünen Lauf «Bauen» als `steinkiste-android`.
 
 **Im Netz:** Einmalig unter *Settings → Pages → Source* «GitHub Actions» wählen. Ab dem nächsten Lauf steht die Web-App unter https://stefaneicher.github.io/steinkiste/ und lässt sich auf dem Handy zum Startbildschirm hinzufügen. Sie funktioniert danach auch ohne Netz.
 
@@ -25,17 +27,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 ## Wie gut das klappt
 
-Gemessen an 15 künstlichen Testfotos mit 1025 Teilen:
-
-| | |
-|---|---|
-| Teil gefunden | 93 % |
-| Erster Vorschlag für die Form stimmt | 80 % der gefundenen Teile |
-| Richtige Form unter den ersten fünf | 94 % |
-| Farbe stimmt | 77 % |
-| Falsche Funde | 97, also etwa 6 pro Foto |
-
-Auf echten Fotos und Videos ist es schwächer, vor allem bei hartem Licht, bei Rädern und wenn Teile sich berühren. Verwechselt werden am ehesten Platte, Stein und Fliese gleicher Grösse, denn von oben sehen sie fast gleich aus.
+Auf künstlichen Testfotos findet die App 93 % der Teile, und bei 80 % davon stimmt der erste Vorschlag für die Form. Auf echten Fotos ist sie schwächer. Alle Messwerte und Grenzen stehen im [Konzept](https://stefaneicher.github.io/steinkiste/konzept/#machbar).
 
 ## Aufbau
 
@@ -46,7 +38,8 @@ Auf echten Fotos und Videos ist es schwächer, vor allem bei hartem Licht, bei R
 | `web/daten/` | Katalog mit 1000 Teileformen und 48 Farben |
 | `web/netze/` | Die zwei trainierten Netze: Finder (wo liegt ein Teil?) und Namensgeber (welches?) |
 | `android/` | Hülle für Android: Kamera, Spracheingabe, Speichern |
-| `training/` | Alles, um die Netze neu zu trainieren |
+| `web/konzept/` | Das Konzept als Webseite, mit allen Messwerten |
+| `training/` | Alles, um die Netze neu zu trainieren. In `messung/` liegen die Skripte zu den Zahlen im Konzept |
 | `test/` | Prüfungen, `npm test` |
 
 Der **Bauplaner** füllt eine Form Lage um Lage mit Steinen aus dem Bestand, prüft, ob alles zusammenhält und steht, und bessert schwache Stellen nach. Es gibt 18 Vorlagen in stufenloser Grösse.
