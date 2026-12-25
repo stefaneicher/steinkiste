@@ -9,7 +9,7 @@ import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
 import { stuecke, verschmelze, Erkenner, lichtkarte } from '../web/kern/erkennung.js';
 import { findeA4, massstab, umkehr, mal, abb, homographie, grau } from '../web/kern/bild.js';
-import { merkmale, abgleich } from '../web/kern/video.js';
+import { merkmale, abgleich, schluesselbilder } from '../web/kern/video.js';
 import { Verfolger, Schau } from '../web/kern/live.js';
 const kat = new Katalog(JSON.parse(readFileSync(new URL('../web/daten/katalog.json', import.meta.url))));
 const farbe = (n) => kat.farben.find((f) => f.name === n).i;
@@ -86,4 +86,10 @@ test('Zerlegtes Teil: als Ganzes erkannt zählt es einmal, eine Gruppe bleibt ge
   const eins = await e.fuege(null, null, t(), [1, 1, 1]); assert.equal(eins.length, 1); assert.equal(eins[0].w, 34);
   e.gruppe = true; assert.equal((await e.fuege(null, null, t(), [1, 1, 1])).length, 3);
   assert.equal(verschmelze([], [t(), eins]).length, 1);
+});
+
+test('Video: ausgewählte Bilder zeigen zusammen den ganzen Boden, unscharfe fallen weg', () => {
+  const L = Array.from({ length: 41 }, (_, i) => ({ i, H: [1, 0, i * 20, 0, 1, 0, 0, 0, 1], bild: { w: 400, h: 225 }, weite: 400, schaerfe: i % 2 ? 10 : 100 })), s = schluesselbilder(L, 12);
+  assert.ok(s.length <= 12 && s.length >= 3); assert.equal(s[0].i, 0); assert.equal(s[s.length - 1].i, 40); assert.ok(s.every((l) => l.schaerfe === 100));
+  for (let k = 1; k < s.length; k++) assert.ok(s[k].i - s[k - 1].i < 20, 'keine Lücke');
 });

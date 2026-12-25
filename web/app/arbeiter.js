@@ -62,6 +62,8 @@ function uebersicht(sichten, alle) {
 const blattfeld = { x0: -6, y0: -6, x1: 216, y1: 303 };
 function sichtAusEcken(bild, ecken) { const H = massstab(ecken); return { bild, H, gain: weiss(bild, ecken), blatt: blattfeld }; }
 
+/** Lage eines Bildes: Abbildung, Mitte und Breite am Boden. */
+function lage(H, bild) { H = H.map((v) => v / H[8]); const c = abb(H, bild.w / 2, bild.h / 2), r = abb(H, bild.w, bild.h / 2); return { H, mitte: c, weite: 2 * Math.hypot(c[0] - r[0], c[1] - r[1]) }; }
 const tu = {
   async foto({ bilder, ecken }, melde) {
     const s = [], ohne = [];
@@ -71,23 +73,26 @@ const tu = {
     // Mehrere Fotos: gleiche Blattlage angenommen, wenn sich die Bilder überdecken; sonst nebeneinander legen
     return werteAus(ordne(s), melde);
   },
-  async videostart() { video = { L: [], vor: null, basis: null, verloren: 0, n: 0 }; },
-  /** Ein Videobild: verfolgen, Schärfe messen, gutes Bild je Stelle behalten. */
+  async videostart() { video = { F: new Verfolger(), L: [], vor: null, fest: false, verloren: 0 }; },
+  /** Ein Videobild: verfolgen, Schärfe messen, gutes Bild je Stelle behalten. Bis das Blatt erkannt ist, gilt die Lage nur gegenüber dem ersten Bild. */
   async videobild({ bild, t }) {
-    const V = video, k = kleiner(bild, 640), g = grau(k), M = merkmale(g), s = schaerfe(g), f = k.f, S = [f, 0, 0, 0, f, 0, 0, 0, 1], Si = [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1]; V.n++;
-    let H = null, blatt = null; const e = V.n % 3 === 1 || !V.vor ? findeA4(bild) : null;
-    if (V.vor) { const a = abgleich(M, V.vor.M, 170, V.vor.v); if (a) { H = mal(V.vor.H, mal(S, mal(a.H, Si))); V.vor.v2 = a.H; } }
-    if (e) { const A = massstab(e); blatt = e; if (!V.basis && H) V.basis = mal(A, umkehr(H)); else if (!V.basis) V.basis = [1, 0, 0, 0, 1, 0, 0, 0, 1]; H = mal(umkehr(V.basis), A); V.gain = weiss(bild, e); }
-    if (!H) { if (V.vor) { V.verloren++; return { verloren: V.verloren }; } H = [1, 0, 0, 0, 1, 0, 0, 0, 1]; }
-    const c = abb(H, bild.w / 2, bild.h / 2), r = abb(H, bild.w, bild.h / 2), x = { t, H, schaerfe: s, mitte: c, weite: 2 * Math.hypot(c[0] - r[0], c[1] - r[1]), bild, blatt };
-    V.vor = { M, H, v: V.vor?.v2 }; const l = V.L[V.L.length - 1];
-    if (l && Math.hypot(l.mitte[0] - c[0], l.mitte[1] - c[1]) < l.weite * 0.2) { if (s > l.schaerfe * 1.05 || (blatt && !l.blatt && s > l.schaerfe * 0.8)) V.L[V.L.length - 1] = { ...x, mitte: l.mitte }; } else V.L.push(x);
-    if (V.L.length > 40) V.L = schluesselbilder(V.L, 28); return { stellen: V.L.length, blatt: !!e };
+    const V = video, k = kleiner(bild, 640), f = k.f, S = [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1], Si = [f, 0, 0, 0, f, 0, 0, 0, 1], r = V.F.schritt(k), s = schaerfe(grau(k)); let H = null, rel = null;
+    if (!V.fest) {
+      const M = merkmale(grau(k)); if (!V.vor) rel = [1, 0, 0, 0, 1, 0, 0, 0, 1]; else { const a = abgleich(M, V.vor.M, 170, V.vor.v); if (a) { rel = mal(V.vor.H, mal(Si, mal(a.H, S))); V.vor.v = a.H; } }
+      if (rel) V.vor = { M, H: rel, v: V.vor?.v };
+    }
+    if (r.H && !r.verloren) {
+      H = mal(r.H, S); if (!V.fest) { V.fest = true; V.L = rel ? V.L.map((l) => ({ ...l, ...lage(mal(mal(H, umkehr(rel)), l.H), l.bild) })) : []; V.vor = null; }
+    } else if (V.fest) { V.verloren++; return { verloren: V.verloren }; } else H = rel;
+    if (!H) { V.verloren++; return { verloren: V.verloren }; }
+    const x = { t, schaerfe: s, bild, blatt: r.blatt, ...lage(H, bild) }, l = V.L[V.L.length - 1];
+    if (l && Math.hypot(l.mitte[0] - x.mitte[0], l.mitte[1] - x.mitte[1]) < l.weite * 0.08 && Math.abs(Math.log(l.weite / x.weite)) < 0.15) { if (s > l.schaerfe * 1.05) V.L[V.L.length - 1] = { ...x, mitte: l.mitte, weite: l.weite }; } else V.L.push(x);
+    if (V.L.length > 36) V.L = schluesselbilder(V.L, 26); return { stellen: V.L.length, blatt: r.blatt };
   },
   async videoende({ ecken }, melde) {
-    const V = video; if (!V.L.length) return { leer: true };
-    if (!V.basis) { if (!ecken) { const b = V.L[0].bild; return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } }; } V.basis = mal(massstab(ecken), umkehr(V.L[0].H)); V.gain = weiss(V.L[0].bild, ecken); }
-    const s = schluesselbilder(V.L, 20).map((l) => ({ bild: l.bild, H: mal(V.basis, l.H).map((v, _, a) => v / a[8]), gain: V.gain || [1, 1, 1], blatt: blattfeld })), o = await werteAus(s, melde); video = null; return { ...o, verloren: V.verloren };
+    const V = video; if (!V.L.length) return { leer: true }; let gain = V.F.gain;
+    if (!V.fest) { if (!ecken) { const b = V.L[0].bild; return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } }; } const B = mal(massstab(ecken), umkehr(V.L[0].H)); gain = weiss(V.L[0].bild, ecken); V.L = V.L.map((l) => ({ ...l, ...lage(mal(B, l.H), l.bild) })); }
+    const s = schluesselbilder(V.L, 20).map((l) => ({ bild: l.bild, H: l.H, gain, blatt: blattfeld })), o = await werteAus(s, melde); video = null; return { ...o, verloren: V.verloren };
   },
   // Live: Verfolgen und Erkennen laufen in zwei Arbeitern nebeneinander
   async folgestart() { folge = new Verfolger(); },

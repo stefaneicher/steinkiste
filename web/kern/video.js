@@ -1,5 +1,5 @@
 /** Verfolgt den Boden über Videobilder hinweg: Merkmale, Abgleich, robuste Homographie. */
-import { homographie, abb } from './bild.js';
+import { homographie, abb, umkehr } from './bild.js';
 const PR = 4; // Radius der Merkmalsflecken
 function glatt(g) { // 5er-Binomialfilter
   const { w, h, d } = g, t = new Float32Array(w * h), o = new Float32Array(w * h);
@@ -43,10 +43,17 @@ export function abgleich(A, B, weit = 160, vor = null, zufall = Math.random) {
   let H = null; for (let i = 0; i < 3; i++) { const G = homographie(best.map((q) => q[0]), best.map((q) => q[1])); if (!G) break; H = G; const l = drin(H); if (l.length < 8) break; best = l; }
   return H && { H, paare: paare.length, drin: best.length };
 }
-/** Wählt aus {t, schaerfe, H(Bild→mm), mitte:[x,y], weite(mm)} die Bilder, die zusammen alles scharf zeigen. */
+/**
+ * Wählt aus {H (Bild → Boden), bild, schaerfe, weite} die Bilder, die zusammen allen Boden möglichst scharf und nah zeigen.
+ * Jedes Feld soll am liebsten zweimal vorkommen, dann mitteln sich Fehler beim Benennen.
+ */
 export function schluesselbilder(L, max = 24) {
-  const o = []; let i = 0;
-  while (i < L.length) { let j = i; while (j < L.length && Math.hypot(L[j].mitte[0] - L[i].mitte[0], L[j].mitte[1] - L[i].mitte[1]) < L[i].weite * 0.22) j++; let b = L[i]; for (let k = i; k < Math.max(j, i + 1); k++) if (L[k].schaerfe > b.schaerfe) b = L[k]; o.push(b); i = Math.max(j, i + 1); }
-  while (o.length > max) { let q = 0, m = 1e18; for (let k = 1; k < o.length - 1; k++) { const d = Math.hypot(o[k + 1].mitte[0] - o[k - 1].mitte[0], o[k + 1].mitte[1] - o[k - 1].mitte[1]); if (d < m) { m = d; q = k; } } o.splice(q, 1); }
-  return o;
+  if (L.length < 2) return L.slice(); const W = L.map((l) => l.weite).sort((a, b) => a - b), z = W[W.length >> 1] / 14, gut = L.map((l) => l.schaerfe).sort((a, b) => b - a)[L.length >> 2] || 1, felder = new Map();
+  const sicht = L.map((l) => {
+    const { w, h } = l.bild, e = [[0, 0], [w, 0], [w, h], [0, h]].map((p) => abb(l.H, ...p)), x0 = Math.min(...e.map((p) => p[0])), x1 = Math.max(...e.map((p) => p[0])), y0 = Math.min(...e.map((p) => p[1])), y1 = Math.max(...e.map((p) => p[1])), Hi = umkehr(l.H), o = [], q = Math.min(1, l.schaerfe / gut) * Math.min(1, (1.6 * W[W.length >> 1]) / l.weite);
+    if ((x1 - x0) / z > 200 || (y1 - y0) / z > 200) return o; for (let y = Math.floor(y0 / z); y <= y1 / z; y++) for (let x = Math.floor(x0 / z); x <= x1 / z; x++) { const [u, v] = abb(Hi, (x + 0.5) * z, (y + 0.5) * z), r = Math.min(u, v, w - u, h - v) / w; if (r > 0) o.push([x + '|' + y, q * Math.min(1, 0.4 + r * 10)]); } return o; // am Bildrand sind Teile oft angeschnitten
+  });
+  const wert = (i) => { let g = 0; for (const [k, q] of sicht[i]) { const f = felder.get(k); g += f ? Math.max(0, q - f[0]) + (f[1] < 2 ? 0.12 * q : 0) : q; } return g; }, wahl = new Set(); let erst = 0;
+  while (wahl.size < max) { let b = -1, m = 0; for (let i = 0; i < L.length; i++) if (!wahl.has(i)) { const g = wert(i); if (g > m) { m = g; b = i; } } if (b < 0 || m < erst * 0.03) break; erst ||= m; wahl.add(b); for (const [k, q] of sicht[b]) { const f = felder.get(k); if (f) { f[0] = Math.max(f[0], q); f[1]++; } else felder.set(k, [q, 1]); } }
+  return L.filter((_, i) => wahl.has(i));
 }
