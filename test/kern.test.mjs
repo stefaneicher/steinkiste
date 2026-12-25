@@ -79,3 +79,11 @@ test('Licht: Schatten auf dem Boden wird örtlich ausgeglichen', () => {
   const karte = { F: new Float32Array(w * h), w, h, x0: 0, y0: 0, z: 1 }, l = lichtkarte({ w, h, d }, [1, 0, 0, 0, 1, 0, 0, 0, 1], karte, { x0: 40, y0: 100, x1: 120, y1: 220 });
   assert.ok(Math.abs(l(60, 300) - 1) < 0.02); assert.ok(l(330, 200) < 0.88 && l(330, 200) > 0.8);
 });
+
+test('Zerlegtes Teil: als Ganzes erkannt zählt es einmal, eine Gruppe bleibt getrennt', async () => {
+  const e = new Erkenner(null, null, null, kat), t = () => [10, 22, 34].map((x) => ({ x, y: 10, w: 10, h: 8, mm2: 70, p: 1, rand: false, haufen: 0 }));
+  e.benenne = async (b, H, l) => { for (const r of l) { r.lk = new Float32Array(1002); r.lf = new Float32Array(48); r.lk[e.gruppe ? 1000 : 5] = 20; r.lf[0] = 9; } return l; };
+  const eins = await e.fuege(null, null, t(), [1, 1, 1]); assert.equal(eins.length, 1); assert.equal(eins[0].w, 34);
+  e.gruppe = true; assert.equal((await e.fuege(null, null, t(), [1, 1, 1])).length, 3);
+  assert.equal(verschmelze([], [t(), eins]).length, 1);
+});

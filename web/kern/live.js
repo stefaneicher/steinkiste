@@ -4,7 +4,7 @@
  */
 import { findeA4, massstab, weiss, umkehr, mal, abb, grau, bereich, schaerfe } from './bild.js';
 import { merkmale, abgleich } from './video.js';
-import { verschmelze, gleicherOrt, sicher } from './erkennung.js';
+import { verschmelze, gleicherOrt, ohneBruch, sicher } from './erkennung.js';
 
 const norm = (H) => H.map((v) => v / H[8]);
 export class Verfolger {
@@ -47,7 +47,8 @@ export class Schau {
   /** Wertet ein Kamerabild aus. H: Bild → mm. Gibt alle bekannten Teile zurück. */
   async schau(bild, H, gain) {
     const Hi = umkehr(H), feld = bereich(bild, H, Hi, { min: 0.9, max: 6000 }); if (!feld) return this.liste();
-    const { stuecke } = await this.erk.finde(bild, H, { gain, ausser: [{ x0: -6, y0: -6, x1: 216, y1: 303 }], feld }), neu = [], gesehen = new Set(), frei = new Set(this.alle);
+    const { stuecke } = await this.erk.finde(bild, H, { gain, ausser: [{ x0: -6, y0: -6, x1: 216, y1: 303 }], feld, bekannt: this.alle }), neu = [], gesehen = new Set(), frei = new Set(this.alle);
+    ohneBruch(this.alle, stuecke); for (const o of [...frei]) if (!this.alle.includes(o)) frei.delete(o);
     for (const r of stuecke) {
       let o = null, bd = 1e9; for (const k of frei) { const d = gleicherOrt(k, r); if (d !== null && d < bd) { bd = d; o = k; } }
       if (o) { frei.delete(o); gesehen.add(o); o.fehl = 0; if (o.fertig || r.rand) { if (!r.rand) for (const k of ['x', 'y']) o[k] += (r[k] - o[k]) * 0.3; continue; } } if (r.rand) continue; neu.push(r);

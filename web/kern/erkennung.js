@@ -14,9 +14,11 @@ export function stuecke(F, K, w, h, mmProPixel) {
   for (let i = 0; i < w * h; i++) if (L[i] < 0 && K[i] > 0.5) flut(i, (j) => K[j] > 0.5);
   for (let a = 0; a < ende; a++) N(q[a], (j) => { if (L[j] < 0 && F[j] > 0.5) { L[j] = L[q[a]]; q[ende++] = j; } }); // alle Kerne wachsen gleich schnell
   for (let i = 0; i < w * h; i++) if (L[i] < 0 && F[i] > 0.6) flut(i, (j) => F[j] > 0.5);
+  const w0 = Int32Array.from({ length: n }, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?
+  for (let i = 0; i < w * h; i++) if (L[i] >= 0) { if (i % w && L[i - 1] >= 0 && L[i - 1] !== L[i]) w0[wurzel(L[i - 1])] = wurzel(L[i]); if (i >= w && L[i - w] >= 0 && L[i - w] !== L[i]) w0[wurzel(L[i - w])] = wurzel(L[i]); }
   const o = Array.from({ length: n }, () => ({ n: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1, p: 0, rand: false }));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[y * w + x]; if (l < 0) continue; const s = o[l]; s.n++; s.p += F[y * w + x]; if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; }
-  return o.map((s, i) => ({ ...s, i, p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
+  return o.map((s, i) => ({ ...s, i, haufen: wurzel(i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
 function einfarbig(bild, Hi, r, gain) { const s = entzerre(bild, Hi, r.x - r.w / 2, r.y - r.h / 2, 24, 24, 24 / Math.max(r.w, r.h), gain), g = []; for (let i = 0; i < 576; i++) if ((i % 24) < (24 * r.w) / Math.max(r.w, r.h) && i / 24 < (24 * r.h) / Math.max(r.w, r.h)) g.push((s.d[i] + s.d[i + 576] + s.d[i + 1152]) / 3); g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.9)] - g[Math.floor(g.length * 0.1)] < 0.05 && g[g.length >> 1] > 0.75; }
@@ -39,7 +41,7 @@ export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
-  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null } = {}) {
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [] } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     const m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * FP) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * FP) / 32) * 32, w = W / 2, h = HH / 2;
     const F = new Float32Array(w * h), K = new Float32Array(w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
@@ -57,12 +59,28 @@ export class Erkenner {
     }
     const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0]) : () => 1;
     for (const s of stuecke(F, K, w, h, z)) {
-      const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p };
+      const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }
-    return { stuecke: o, feld: B, karte: { F, K, w, h, x0, y0, z } };
+    return { stuecke: this.namen ? await this.fuege(bild, H, o, gain, bekannt) : o, feld: B, karte: { F, K, w, h, x0, y0, z } };
+  }
+  /**
+   * Der Finder zerlegt lange oder gelochte Teile manchmal in Stücke. Hängen Stücke zusammen, wird auch das Ganze angeschaut:
+   * erkennt das Namensnetz darin ein einzelnes Teil und keine Gruppe, zählt es als eines. bekannt: schon benannte Teile (live).
+   */
+  async fuege(bild, H, liste, gain, bekannt = []) {
+    const m = new Map(), aus = new Set(), dazu = [], neu = []; for (const r of liste) { if (!m.has(r.haufen)) m.set(r.haufen, []); m.get(r.haufen).push(r); }
+    for (const t of m.values()) {
+      if (t.length < 2) continue; if (t.some((r) => r.rand)) for (const r of t) r.rand = true; if (t.length > 16) continue; // angeschnitten gilt für alles, was zusammenhängt
+      const x0 = Math.min(...t.map((r) => r.x - r.w / 2)), x1 = Math.max(...t.map((r) => r.x + r.w / 2)), y0 = Math.min(...t.map((r) => r.y - r.h / 2)), y1 = Math.max(...t.map((r) => r.y + r.h / 2)); if (Math.max(x1 - x0, y1 - y0) > 200) continue;
+      const g = t.reduce((a, b) => (a.mm2 > b.mm2 ? a : b)), r = { ...g, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, mm2: t.reduce((s, q) => s + q.mm2, 0), rand: t.some((q) => q.rand), stuecke: t };
+      const b = bekannt.find((o) => o.ganz && gleicherOrt(o, r) !== null); if (b) { r.ganz = true; dazu.push(r); } else neu.push(r);
+    }
+    if (neu.length) await this.benenne(bild, H, neu, { gain, drehungen: 2 });
+    for (const r of neu) { const d = this.deute(r); if (d.gruppe < 0.3 && d.leer < 0.3 && d.vorschlaege[0].p > 0.4) { r.ganz = true; dazu.push(r); } delete r.lk; delete r.lf; delete r.sichten; }
+    for (const r of dazu) { for (const q of r.stuecke) aus.add(q); r.stuecke = r.stuecke.map(({ x, y, w, h }) => ({ x, y, w, h })); } return [...liste.filter((r) => !aus.has(r)), ...dazu];
   }
   ausschnitt(bild, Hi, r, gain, faktor = 1.2) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, AUS, AUS, AUS / q, gain), mm: q }; }
   /** Benennt gefundene Stücke; schreibt rohe Bewertungen r.lk, r.lf hinein. drehungen 1..4 mittelt mehrere Lagen. */
@@ -95,6 +113,11 @@ export class Erkenner {
 }
 /** Abstand zweier Funde, wenn sie dasselbe Teil sein können, sonst null. */
 export function gleicherOrt(o, r) { const d = Math.hypot(o.x - r.x, o.y - r.y), g = Math.max(o.w, o.h), h = Math.max(r.w, r.h); return d < Math.max(5, 0.42 * Math.min(g, h)) && Math.max(g, h) / Math.min(g, h) < 1.9 ? d : null; }
+/** Entfernt Bruchstücke eines Teils, das in einem anderen Bild als Ganzes erkannt ist. */
+export function ohneBruch(alle, ganze = alle) {
+  const S = ganze.filter((r) => r.ganz && r.stuecke).flatMap((r) => r.stuecke); if (!S.length) return alle;
+  for (let i = alle.length - 1; i >= 0; i--) if (!alle[i].ganz && S.some((s) => gleicherOrt(alle[i], s) !== null)) alle.splice(i, 1); return alle;
+}
 /** Dasselbe Teil aus mehreren Bildern: nach Ort zusammenführen, Bewertungen mitteln. */
 export function verschmelze(alle, listen) {
   for (const L of listen) {
@@ -105,8 +128,9 @@ export function verschmelze(alle, listen) {
       if (!best) { alle.push(r); continue; }
       frei.delete(best); const a = best.sichten || 1, b = r.sichten || 1, wa = a * (best.rand ? 0.2 : 1), wb = b * (r.rand ? 0.2 : 1), t = wb / (wa + wb);
       if (best.lk && r.lk) { for (let i = 0; i < best.lk.length; i++) best.lk[i] += (r.lk[i] - best.lk[i]) * t; for (let i = 0; i < best.lf.length; i++) best.lf[i] += (r.lf[i] - best.lf[i]) * t; }
-      for (const k of ['x', 'y', 'w', 'h']) best[k] += (r[k] - best[k]) * t; if (r.bildchen && (r.dichte || 0) > (best.dichte || 0) * 1.1 && !r.rand) { best.bildchen = r.bildchen; best.dichte = r.dichte; } best.rand = best.rand && r.rand; best.sichten = a + b;
+      for (const k of ['x', 'y', 'w', 'h']) best[k] += (r[k] - best[k]) * t; if (r.bildchen && (r.dichte || 0) > (best.dichte || 0) * 1.1 && !r.rand) { best.bildchen = r.bildchen; best.dichte = r.dichte; } if (r.ganz) { best.ganz = true; best.stuecke = [...(best.stuecke || []), ...r.stuecke]; } best.rand = best.rand && r.rand; best.sichten = a + b;
     }
+    ohneBruch(alle);
   }
   return alle;
 }

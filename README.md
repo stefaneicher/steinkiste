@@ -21,18 +21,19 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 ## Live mit der Kamera
 
-«Live erkennen» rahmt Teile direkt im Kamerabild ein und zählt mit. Fang beim A4-Blatt an und schwenk langsam über den Boden. In der Kiste und in jedem Bauschritt kannst du ein bestimmtes Teil auf dem Boden suchen lassen. Es leuchtet dann im Bild auf.
+«Live zählen» rahmt Teile direkt im Kamerabild ein und zählt mit. Fang beim A4-Blatt an und schwenk langsam über den Boden. In der Kiste und in jedem Bauschritt kannst du ein bestimmtes Teil auf dem Boden suchen lassen. Es leuchtet dann im Bild auf.
 
 ## Wie gut das klappt
 
-Das Netz für die Namen ist noch im Training. Gemessen an 15 künstlichen Testfotos mit 1025 Teilen (Stand Trainingsschritt 9000):
+Gemessen an 15 künstlichen Testfotos mit 1025 Teilen:
 
 | | |
 |---|---|
 | Teil gefunden | 93 % |
-| Erster Vorschlag für die Form stimmt | 71 % der gefundenen Teile |
-| Richtige Form unter den ersten fünf | 88 % |
-| Farbe stimmt | 74 % |
+| Erster Vorschlag für die Form stimmt | 80 % der gefundenen Teile |
+| Richtige Form unter den ersten fünf | 94 % |
+| Farbe stimmt | 78 % |
+| Falsche Funde | 99, also etwa 7 pro Foto |
 
 Auf echten Fotos ist es schwächer, vor allem bei hartem Licht, bei Rädern und wenn Teile sich berühren. Verwechselt werden am ehesten Platte, Stein und Fliese gleicher Grösse, denn von oben sehen sie fast gleich aus.
 
