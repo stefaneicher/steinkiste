@@ -16,7 +16,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 1. Teile auslegen, ohne dass sie sich berühren. Zusammengesteckte Teile trennen.
 2. Ein weisses A4-Blatt dazulegen. Daraus liest die App die echte Grösse und die Farbe des Lichts.
-3. Aus etwa einem Meter Höhe fotografieren, oder langsam darüber filmen und beim Blatt anfangen.
+3. Aus etwa einem Meter Höhe fotografieren, oder langsam darüber filmen. Das Blatt soll im Video mindestens eine Sekunde ganz zu sehen sein, wann ist egal. Alles, was von dort aus ohne schnellen Schwenk erreichbar ist, wird vermessen. Liegen Teile in einem anderen Zimmer oder in einer Kiste weiter weg, leg das Blatt dazu und film sie einzeln.
 4. Unsichere Teile zeigt die App zuerst. Ein Tipp bestätigt oder ändert sie.
 
 ## Live mit der Kamera
@@ -32,10 +32,10 @@ Gemessen an 15 künstlichen Testfotos mit 1025 Teilen:
 | Teil gefunden | 93 % |
 | Erster Vorschlag für die Form stimmt | 80 % der gefundenen Teile |
 | Richtige Form unter den ersten fünf | 94 % |
-| Farbe stimmt | 78 % |
-| Falsche Funde | 99, also etwa 7 pro Foto |
+| Farbe stimmt | 77 % |
+| Falsche Funde | 97, also etwa 6 pro Foto |
 
-Auf echten Fotos ist es schwächer, vor allem bei hartem Licht, bei Rädern und wenn Teile sich berühren. Verwechselt werden am ehesten Platte, Stein und Fliese gleicher Grösse, denn von oben sehen sie fast gleich aus.
+Auf echten Fotos und Videos ist es schwächer, vor allem bei hartem Licht, bei Rädern und wenn Teile sich berühren. Verwechselt werden am ehesten Platte, Stein und Fliese gleicher Grösse, denn von oben sehen sie fast gleich aus.
 
 ## Aufbau
 

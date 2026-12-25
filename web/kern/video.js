@@ -82,7 +82,7 @@ export function schluesselbilder(L, max = 24) {
     const { w, h } = l.bild, e = [[0, 0], [w, 0], [w, h], [0, h]].map((p) => abb(l.H, ...p)), x0 = Math.min(...e.map((p) => p[0])), x1 = Math.max(...e.map((p) => p[0])), y0 = Math.min(...e.map((p) => p[1])), y1 = Math.max(...e.map((p) => p[1])), Hi = umkehr(l.H), o = [], q = Math.min(1, l.schaerfe / gut) * Math.min(1, (1.6 * W[W.length >> 1]) / l.weite);
     if ((x1 - x0) / z > 200 || (y1 - y0) / z > 200) return o; for (let y = Math.floor(y0 / z); y <= y1 / z; y++) for (let x = Math.floor(x0 / z); x <= x1 / z; x++) { const [u, v] = abb(Hi, (x + 0.5) * z, (y + 0.5) * z), r = Math.min(u, v, w - u, h - v) / w; if (r > 0) o.push([x + '|' + y, q * Math.min(1, 0.4 + r * 10)]); } return o; // am Bildrand sind Teile oft angeschnitten
   });
-  const wert = (i) => { let g = 0; for (const [k, q] of sicht[i]) { const f = felder.get(k); g += f ? Math.max(0, q - f[0]) + (f[1] < 2 ? 0.12 * q : 0) : q; } return g; }, wahl = new Set(); let erst = 0;
+  const wert = (i) => { let g = 0; for (const [k, q] of sicht[i]) { const f = felder.get(k); g += f ? Math.max(0, q - f[0]) + (f[1] < 2 ? 0.25 * q : 0) : q; } return g; }, wahl = new Set(); let erst = 0;
   while (wahl.size < max) { let b = -1, m = 0; for (let i = 0; i < L.length; i++) if (!wahl.has(i)) { const g = wert(i); if (g > m) { m = g; b = i; } } if (b < 0 || m < erst * 0.03) break; erst ||= m; wahl.add(b); for (const [k, q] of sicht[b]) { const f = felder.get(k); if (f) { f[0] = Math.max(f[0], q); f[1]++; } else felder.set(k, [q, 1]); } }
   return L.filter((_, i) => wahl.has(i));
 }

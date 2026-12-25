@@ -40,12 +40,13 @@ async function werteAus(sichten, melde) {
     const x0 = Math.min(0, ...L.map((r) => r.x - r.w)), x1 = Math.max(210, ...L.map((r) => r.x + r.w)), dx = rechts === null ? 0 : rechts - x0 + 60; rechts = x1 + dx;
     for (const r of L) { r.x += dx; alle.push(r); } if (dx) for (const s of sichten) if ((s.gr || 0) === g) s.H = mal([1, 0, dx, 0, 1, 0, 0, 0, 1], s.H);
   }
-  letzte = { alle }; return { teile: deuteAlle(null), karte: uebersicht(sichten, alle) };
+  letzte = { alle, streng: sichten.length > 3 }; return { teile: deuteAlle(null), karte: uebersicht(sichten, alle) };
 }
 function deuteAlle(setTeile) {
   const m = setTeile && new Map(setTeile);
   return letzte.alle.map((r, i) => { const d = erk.deute(r, { setTeile: m }), b = r.bildchen, n = b.w * b.h, p = new Uint8ClampedArray(n * 4); for (let k = 0; k < n; k++) { p[k * 4] = b.d[k] * 255; p[k * 4 + 1] = b.d[k + n] * 255; p[k * 4 + 2] = b.d[k + 2 * n] * 255; p[k * 4 + 3] = 255; } return { i, x: r.x, y: r.y, w: r.w, h: r.h, rand: r.rand, sichten: r.sichten, dichte: r.dichte, bild: p, ...d }; })
-    .filter((r) => r.leer < 0.5 && !(r.rand && r.sichten < 2 && r.vorschlaege[0].p < 0.5));
+    .filter((r) => r.leer < 0.5 && !(letzte.streng && r.sichten < 2 && r.gruppe <= 0.5 && r.vorschlaege[0].p < 0.35) && // im Video nur einmal gesehen und undeutlich: meist Schrift, Schatten oder Verwischtes
+      !(r.rand && r.sichten < 2 && r.vorschlaege[0].p < 0.5));
 }
 /** Bodenbild von oben, je Punkt aus der schärfsten Ansicht. */
 function uebersicht(sichten, alle) {
@@ -79,8 +80,9 @@ const tu = {
   async videobild({ bild, t }) {
     const V = video, k = kleiner(bild, 640), f = k.f, r = V.F.schritt(k), fest = (n) => V.F.messbar.has(n);
     for (const { von, nach, T } of r.ereignisse) { V.L = V.L.map((l) => (l.teil === von ? { ...l, ...lage(mal(T, l.H), l.bild), teil: nach } : l)); for (const z of V.zeit.values()) if (z.teil === von) z.teil = nach; }
-    V.zeit.set(Math.round(t * 100), { t, teil: r.roh ? r.teil : null }); if (!r.roh) return { stellen: V.L.length, riss: true };
-    const H = mal(r.roh, [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1]), x = { t, schaerfe: schaerfe(grau(k)), bild, teil: r.teil, klar: r.ruhig, ...lage(H, bild) }, l = V.L[V.L.length - 1]; if (r.blatt && !V.boden.has(r.teil)) V.boden.set(r.teil, bodenfarbe(bild, H));
+    V.zeit.set(Math.round(t * 100), { t, teil: r.roh ? r.teil : null }); if (!r.roh) { V.zuvor = { t, riss: true }; return { stellen: V.L.length, riss: true }; }
+    const H = mal(r.roh, [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1]), x = { t, schaerfe: schaerfe(grau(k)), bild, teil: r.teil, ...lage(H, bild) }, l = V.L[V.L.length - 1], Z = V.zuvor; if (Z && r.ereignisse.length) Z.mitte = null;
+    x.tempo = !Z ? 0 : Z.mitte && Z.teil === x.teil ? Math.hypot(Z.mitte[0] - x.mitte[0], Z.mitte[1] - x.mitte[1]) / x.weite / Math.max(0.03, Math.abs(t - Z.t)) : Z.riss ? 2 : 0; V.zuvor = { t, teil: x.teil, mitte: x.mitte }; // in Bildbreiten je Sekunde if (r.blatt && !V.boden.has(r.teil)) V.boden.set(r.teil, bodenfarbe(bild, H));
     if (l && l.teil === x.teil && Math.hypot(l.mitte[0] - x.mitte[0], l.mitte[1] - x.mitte[1]) < l.weite * 0.08 && Math.abs(Math.log(l.weite / x.weite)) < 0.15) { if (x.schaerfe > l.schaerfe * 1.05) V.L[V.L.length - 1] = { ...x, mitte: l.mitte, weite: l.weite }; } else V.L.push(x);
     if (V.L.length > 40) { const g = new Map(); for (const l of V.L) g.set(l.teil, (g.get(l.teil) || 0) + 1); const n = [...g].sort((a, b) => b[1] - a[1])[0]; if (n[1] > 6) { const w = new Set(schluesselbilder(V.L.filter((l) => l.teil === n[0]), Math.floor(n[1] * 0.7))); V.L = V.L.filter((l) => l.teil !== n[0] || w.has(l)); } else V.L.splice(Math.max(0, V.L.findIndex((l) => !fest(l.teil))), 1); }
     return { stellen: V.L.length, blatt: r.blatt };
@@ -91,7 +93,8 @@ const tu = {
       const l = V.L[0], b = l.bild; if (!ecken) return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } };
       const T = mal(massstab(ecken), umkehr(l.H)); gain.set(l.teil, weiss(b, ecken)); V.boden.set(l.teil, bodenfarbe(b, massstab(ecken))); V.L = V.L.map((x) => (x.teil === l.teil ? { ...x, ...lage(mal(T, x.H), x.bild) } : x));
     }
-    const klar = V.L.filter((l) => l.klar && gain.has(l.teil)), G = klar.length > 2 ? klar : V.L.filter((l) => gain.has(l.teil)), s = [...gain].flatMap(([n, g]) => { const l = G.filter((x) => x.teil === n); if (!l.length) return []; return schluesselbilder(l, Math.max(4, Math.round((24 * l.length) / G.length))).map((x) => ({ bild: x.bild, H: x.H, gr: n, gain: g, blatt: blattfeld, boden: V.boden.get(n) })); });
+    const da = V.L.filter((l) => gain.has(l.teil)), sm = da.map((l) => l.schaerfe).sort((a, b) => a - b)[da.length >> 1], klar = da.filter((l) => l.schaerfe > sm * (l.tempo < 0.6 ? 0 : l.tempo < 1.4 ? 0.45 : 1)), // schnell und unscharf: verwischt
+       G = klar.length > 2 ? klar : da, s = [...gain].flatMap(([n, g]) => { const l = G.filter((x) => x.teil === n); if (!l.length) return []; return schluesselbilder(l, Math.max(4, Math.round((30 * l.length) / G.length))).map((x) => ({ bild: x.bild, H: x.H, gr: n, gain: g, blatt: blattfeld, boden: V.boden.get(n) })); });
     const luecken = []; for (const z of [...V.zeit.values()].sort((a, b) => a.t - b.t)) { const u = luecken[luecken.length - 1]; if (gain.has(z.teil)) { if (u) u.zu = true; } else if (u && !u.zu) u.bis = z.t; else luecken.push({ von: z.t, bis: z.t }); }
     const o = await werteAus(s, melde); video = null; return { ...o, luecken: luecken.filter((u) => u.bis - u.von >= 1).map((u) => [u.von, u.bis]) };
   },

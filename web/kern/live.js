@@ -26,7 +26,7 @@ export class Verfolger {
     const wieder = (l, zahl) => { for (let i = 0; i < Math.min(zahl, l.length); i++) { const k = l[(this.n * zahl + i) % l.length], a = wiedererkennen(M, k.M, z); if (a && a.drin >= 14 && a.drin > a.paare * 0.25 && a.breit > b.w * 0.12) return { k, H: mal(k.H, a.H) }; } return null; }; // Stelle wiedererkennen
     if (this.vor) { const a = abgleich(M, this.vor.M, this.weg ? 320 : 170, this.vor.v, z) || (this.vor.v && abgleich(M, this.vor.M, 330, null, z)); if (a) { H = mal(this.H, a.H); this.vor.v2 = a.H; } }
     if (!H) { const w = wieder(this.anker, 4); if (w) { H = w.H; this.teil = w.k.teil; } }
-    else if (!this.messbar.has(this.teil)) { const w = wieder(this.anker.filter((k) => k.teil !== this.teil && (this.messbar.has(k.teil) || !this.messbar.size)), 3); if (w) { this.haenge(this.teil, w.k.teil, mal(w.H, umkehr(H)), er); H = w.H; } }
+    else if (!this.messbar.has(this.teil) && (this.n % 2 || this.vor.jung)) { const w = wieder(this.anker.filter((k) => k.teil !== this.teil && (this.messbar.has(k.teil) || !this.messbar.size)), 2); if (w) { this.haenge(this.teil, w.k.teil, mal(w.H, umkehr(H)), er); H = w.H; } }
     if (!H && (!this.vor || this.weg >= 3)) { H = EINS; if (this.vor) this.teil = this.neu = (this.neu || 0) + 1; this.vor = null; }
     const fest = this.messbar.has(this.teil) && !!H;
     if (fest ? this.n % 15 === 1 : !this.messbar.size || this.probe || this.n % 3 === 1) {
@@ -44,7 +44,7 @@ export class Verfolger {
     }
     const mm = this.messbar.has(this.teil); if (mm) this.gain = this.messbar.get(this.teil);
     if (!H) { this.weg++; return { H: mm ? this.H : null, roh: null, teil: this.teil, ereignisse: er, blatt: false, ruhig: false, verloren: this.messbar.size > 0, gain: this.gain }; }
-    H = norm(H); this.weg = 0; this.H = H; if (mm) this.letzte = H; this.vor = { M, v: this.vor?.v2 || null }; const o = ort(H, b);
+    H = norm(H); this.weg = 0; this.H = H; if (mm) this.letzte = H; this.vor = { M, v: this.vor?.v2 || null, jung: !this.vor }; const o = ort(H, b);
     if (ruhig && this.anker.every((k) => k.teil !== this.teil || Math.hypot(k.m[0] - o.m[0], k.m[1] - o.m[1]) > o.weite * 0.55 || k.weite / o.weite > 1.6 || o.weite / k.weite > 1.6)) { this.anker.push({ M, H, b, teil: this.teil, ...o }); if (this.anker.length > 40) { const i = this.anker.findIndex((k) => !this.messbar.has(k.teil)); this.anker.splice(i >= 0 ? i : 1, 1); } }
     return { H: mm ? H : null, roh: H, teil: this.teil, ereignisse: er, blatt, ruhig, verloren: !mm && this.messbar.size > 0, gain: this.gain };
   }
