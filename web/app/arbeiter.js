@@ -66,6 +66,12 @@ function sichtAusEcken(bild, ecken) { const H = massstab(ecken); return { bild, 
 
 /** Lage eines Bildes: Abbildung, Mitte und Breite am Boden. */
 function lage(H, bild) { H = H.map((v) => v / H[8]); const c = abb(H, bild.w / 2, bild.h / 2), r = abb(H, bild.w, bild.h / 2); return { H, mitte: c, weite: 2 * Math.hypot(c[0] - r[0], c[1] - r[1]) }; }
+/** Zu viele Bilder im Speicher: Vermessene haben Vorrang, von den übrigen Abschnitten bleiben wenige, falls sie später noch Anschluss finden. */
+function duenneAus(L, fest) {
+  const offen = L.filter((l) => !fest(l.teil)); if (offen.length < L.length && offen.length > 10) { const weg = new Set(offen.slice(0, offen.length - 7)); return L.filter((l) => !weg.has(l)); }
+  const g = new Map(); for (const l of L) if (offen.length === L.length || fest(l.teil)) g.set(l.teil, (g.get(l.teil) || 0) + 1);
+  const [teil, n] = [...g].sort((a, b) => b[1] - a[1])[0], w = n > 6 && new Set(schluesselbilder(L.filter((l) => l.teil === teil), Math.floor(n * 0.8))); return w ? L.filter((l) => l.teil !== teil || w.has(l)) : L.slice(1);
+}
 const tu = {
   async foto({ bilder, ecken }, melde) {
     const s = [], ohne = [];
@@ -84,7 +90,7 @@ const tu = {
     const H = mal(r.roh, [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1]), x = { t, schaerfe: schaerfe(grau(k)), bild, teil: r.teil, ...lage(H, bild) }, l = V.L[V.L.length - 1], Z = V.zuvor; if (Z && r.ereignisse.length) Z.mitte = null;
     x.tempo = !Z ? 0 : Z.mitte && Z.teil === x.teil ? Math.hypot(Z.mitte[0] - x.mitte[0], Z.mitte[1] - x.mitte[1]) / x.weite / Math.max(0.03, Math.abs(t - Z.t)) : Z.riss ? 2 : 0; V.zuvor = { t, teil: x.teil, mitte: x.mitte }; // in Bildbreiten je Sekunde if (r.blatt && !V.boden.has(r.teil)) V.boden.set(r.teil, bodenfarbe(bild, H));
     if (l && l.teil === x.teil && Math.hypot(l.mitte[0] - x.mitte[0], l.mitte[1] - x.mitte[1]) < l.weite * 0.08 && Math.abs(Math.log(l.weite / x.weite)) < 0.15) { if (x.schaerfe > l.schaerfe * 1.05) V.L[V.L.length - 1] = { ...x, mitte: l.mitte, weite: l.weite }; } else V.L.push(x);
-    if (V.L.length > 40) { const g = new Map(); for (const l of V.L) g.set(l.teil, (g.get(l.teil) || 0) + 1); const n = [...g].sort((a, b) => b[1] - a[1])[0]; if (n[1] > 6) { const w = new Set(schluesselbilder(V.L.filter((l) => l.teil === n[0]), Math.floor(n[1] * 0.7))); V.L = V.L.filter((l) => l.teil !== n[0] || w.has(l)); } else V.L.splice(Math.max(0, V.L.findIndex((l) => !fest(l.teil))), 1); }
+    if (V.L.length > 40) V.L = duenneAus(V.L, fest);
     return { stellen: V.L.length, blatt: r.blatt };
   },
   async videoende({ ecken }, melde) {
