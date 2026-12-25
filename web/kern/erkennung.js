@@ -20,6 +20,21 @@ export function stuecke(F, K, w, h, mmProPixel) {
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
 function einfarbig(bild, Hi, r, gain) { const s = entzerre(bild, Hi, r.x - r.w / 2, r.y - r.h / 2, 24, 24, 24 / Math.max(r.w, r.h), gain), g = []; for (let i = 0; i < 576; i++) if ((i % 24) < (24 * r.w) / Math.max(r.w, r.h) && i / 24 < (24 * r.h) / Math.max(r.w, r.h)) g.push((s.d[i] + s.d[i + 576] + s.d[i + 1152]) / 3); g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.9)] - g[Math.floor(g.length * 0.1)] < 0.05 && g[g.length >> 1] > 0.75; }
+/** Gilt ein Vorschlag ohne Nachfrage? Bei diesen Schwellen stimmen Form und Farbe zusammen in rund vier von fünf Fällen. */
+export const sicher = (d) => d.vorschlaege[0].p > 0.75 && d.pFarbe > 0.7;
+/**
+ * Das Licht ist selten überall gleich: das Blatt liegt im Schatten, die Teile an der Sonne. Der freie Boden rund um ein Teil
+ * zeigt, wie hell es dort ist. Gibt eine Funktion (x, y) → Faktor zum Abgleich am Blatt zurück; 1 = gleich hell wie beim Blatt.
+ */
+export function lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, blatt, S = 4) {
+  const P = []; for (let y = S >> 1; y < h; y += S) for (let x = S >> 1; x < w; x += S) {
+    if (F[y * w + x] > 0.1) continue; const X = x0 + x * z, Y = y0 + y * z; if (X > blatt.x0 && X < blatt.x1 && Y > blatt.y0 && Y < blatt.y1) continue;
+    const u = abb(Hi, X, Y), i = Math.round(u[0]), j = Math.round(u[1]); if (i < 0 || j < 0 || i >= bild.w || j >= bild.h) continue; const k = (j * bild.w + i) * 4; P.push([X, Y, 0.3 * bild.d[k] + 0.59 * bild.d[k + 1] + 0.11 * bild.d[k + 2]]);
+  }
+  const mitte = (l) => { l.sort((a, b) => a - b); return l[l.length >> 1]; }, R = 50, ring = P.filter(([x, y]) => x > blatt.x0 - R && x < blatt.x1 + R && y > blatt.y0 - R && y < blatt.y1 + R).map((p) => p[2]);
+  if (ring.length < 60) return () => 1; const soll = mitte(ring);
+  return (x, y, r = 45) => { const l = []; for (const p of P) if (Math.abs(p[0] - x) < r && Math.abs(p[1] - y) < r) l.push(p[2]); return l.length < 25 ? 1 : Math.max(0.72, Math.min(1.2, (soll / (mitte(l) + 1)) ** 0.75)); };
+}
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
@@ -40,12 +55,12 @@ export class Erkenner {
         if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; K[g] = sig(a[k * k + y * k + x]); }
       }
     }
-    const z = 2 / FP, o = [];
+    const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0]) : () => 1;
     for (const s of stuecke(F, K, w, h, z)) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
-      r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; o.push(r);
+      r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }
     return { stuecke: o, feld: B, karte: { F, K, w, h, x0, y0, z } };
   }
@@ -56,7 +71,7 @@ export class Erkenner {
     for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
     for (let i = 0; i < auftr.length; i += 8) {
       const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length);
-      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
+      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g) => g * (r.licht || 1))); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
       const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
       t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
     }
@@ -66,7 +81,7 @@ export class Erkenner {
    * Bewertungen → Vorschläge. setTeile: optional Map «form|farbe» → Anzahl eines liegenden Sets.
    * Häufige Teile und wirklich existierende Farbkombinationen werden bevorzugt.
    */
-  deute(r, { setTeile = null, haeufig = 0.3 } = {}) {
+  deute(r, { setTeile = null, haeufig = 0.5 } = {}) {
     const nk = GRUPPE, z = new Float64Array(1002); let m = -1e9; const setF = setTeile && new Set([...setTeile.keys()].map((k) => +k.split('|')[0])), mitte = this.lg.reduce((a, b) => a + b, 0) / nk;
     for (let i = 0; i < 1002; i++) { z[i] = r.lk[i] + (i < nk ? haeufig * (this.lg[i] - mitte) + (setF && setF.has(i) ? 3 : 0) : 0); if (z[i] > m) m = z[i]; }
     let s = 0; for (let i = 0; i < 1002; i++) { z[i] = Math.exp(z[i] - m); s += z[i]; } for (let i = 0; i < 1002; i++) z[i] /= s;

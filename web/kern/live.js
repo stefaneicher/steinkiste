@@ -4,7 +4,7 @@
  */
 import { findeA4, massstab, weiss, umkehr, mal, abb, grau, bereich, schaerfe } from './bild.js';
 import { merkmale, abgleich } from './video.js';
-import { verschmelze, gleicherOrt } from './erkennung.js';
+import { verschmelze, gleicherOrt, sicher } from './erkennung.js';
 
 const norm = (H) => H.map((v) => v / H[8]);
 export class Verfolger {
@@ -58,5 +58,5 @@ export class Schau {
     this.alle = this.alle.filter((o) => { if (gesehen.has(o)) return true; const [u, v] = abb(Hi, o.x, o.y); if (u > bild.w * 0.1 && v > bild.h * 0.1 && u < bild.w * 0.9 && v < bild.h * 0.9) o.fehl = (o.fehl || 0) + 1; return o.fehl !== 2; });
     return this.liste();
   }
-  liste() { return this.alle.filter((o) => o.d && o.d.leer <= 0.5).map((o) => ({ nr: o.nr, x: o.x, y: o.y, w: o.w, h: o.h, form: o.d.vorschlaege[0].form, farbe: o.d.farbe, sicher: o.d.vorschlaege[0].p > 0.62 && o.d.pFarbe > 0.5, gruppe: o.d.gruppe > 0.5, treffer: o.treffer })); }
+  liste() { return this.alle.filter((o) => o.d && o.d.leer <= 0.5).map((o) => ({ nr: o.nr, x: o.x, y: o.y, w: o.w, h: o.h, form: o.d.vorschlaege[0].form, farbe: o.d.farbe, sicher: sicher(o.d), gruppe: o.d.gruppe > 0.5, treffer: o.treffer })); }
 }

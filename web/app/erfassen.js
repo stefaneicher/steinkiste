@@ -1,10 +1,10 @@
 /** Erfassen: Bild oder Video wählen, auswerten, unsichere Teile bestätigen, in die Kiste buchen. */
+import { sicher } from '../kern/erkennung.js';
 import { $, el, Z, rechne, brichAb, melde, dialog, zu, teilbild, flaeche, farbreihe, teilwahl, sichere, setteile } from './hilf.js';
 import { live } from './live.js';
 const teile = ['start', 'lauf', 'ecken', 'ergebnis']; let E = null, laufnr = 0;
 const zeige = (was) => { for (const t of teile) $('e-' + t).hidden = t !== was; if (was === 'start') zeichneStart(); window.scrollTo(0, 0); };
 const lauf = (text, wert) => { $('e-was').textContent = text; if (wert != null) $('e-balken').value = wert; };
-const sicher = (t) => t.vorschlaege[0].p > 0.62 && t.pFarbe > 0.5;
 
 async function bildAusDatei(datei, max = 4096) {
   const b = await createImageBitmap(datei, { imageOrientation: 'from-image' }), f = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * f); c.height = Math.round(b.height * f); const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); b.close?.(); const d = g.getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, d: d.data };

@@ -7,7 +7,7 @@ import { verstehe } from '../web/kern/wunsch.js';
 import { ARTEN } from '../web/kern/modelle.js';
 import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
-import { stuecke, verschmelze, Erkenner } from '../web/kern/erkennung.js';
+import { stuecke, verschmelze, Erkenner, lichtkarte } from '../web/kern/erkennung.js';
 import { findeA4, massstab, umkehr, mal, abb, homographie, grau } from '../web/kern/bild.js';
 import { merkmale, abgleich } from '../web/kern/video.js';
 import { Verfolger, Schau } from '../web/kern/live.js';
@@ -72,4 +72,10 @@ test('Live: gesuchtes Teil wird markiert, weggenommenes verschwindet', async () 
   const S = new Schau(erk), bild = { w: 640, h: 480 }, H = [0.5, 0, 180, 0, 0.5, 10, 0, 0, 1], g = [1, 1, 1]; S.suche([{ form: 7, farbe: 1, n: 1 }]);
   let t = await S.schau(bild, H, g); assert.equal(t.length, 2); assert.deepEqual(t.filter((x) => x.treffer?.sicher).map((x) => x.form), [7]);
   da = [da[0]]; await S.schau(bild, H, g); t = await S.schau(bild, H, g); assert.equal(t.length, 1); assert.equal(t[0].form, 3);
+});
+
+test('Licht: Schatten auf dem Boden wird örtlich ausgeglichen', () => {
+  const w = 400, h = 400, d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = x < 200 ? 120 : 150, k = (y * w + x) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255; }
+  const karte = { F: new Float32Array(w * h), w, h, x0: 0, y0: 0, z: 1 }, l = lichtkarte({ w, h, d }, [1, 0, 0, 0, 1, 0, 0, 0, 1], karte, { x0: 40, y0: 100, x1: 120, y1: 220 });
+  assert.ok(Math.abs(l(60, 300) - 1) < 0.02); assert.ok(l(330, 200) < 0.88 && l(330, 200) > 0.8);
 });
