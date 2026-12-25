@@ -1,8 +1,8 @@
 /** Rechnet im Hintergrund: Erkennung und Baupläne. Enthält nur Verdrahtung, die Arbeit macht der Kernel. */
 import { Katalog } from '../kern/katalog.js';
-import { findeA4, massstab, weiss, umkehr, mal, abb, kleiner, grau, schaerfe, bereich, entzerre, dichte } from '../kern/bild.js';
-import { merkmale, abgleich, schluesselbilder } from '../kern/video.js';
-import { Erkenner, verschmelze } from '../kern/erkennung.js';
+import { findeA4, massstab, weiss, bodenfarbe, umkehr, mal, abb, kleiner, grau, schaerfe, bereich, entzerre, dichte } from '../kern/bild.js';
+import { schluesselbilder } from '../kern/video.js';
+import { Erkenner, verschmelze, bestaetigt } from '../kern/erkennung.js';
 import { Verfolger, Schau } from '../kern/live.js';
 import { plane } from '../kern/bau.js';
 import { art, formVon } from '../kern/modelle.js';
@@ -30,10 +30,11 @@ async function werteAus(sichten, melde) {
   const e = await holeErkenner(melde), gruppen = new Map();
   for (let i = 0; i < sichten.length; i++) {
     const s = sichten[i], t = (a) => (i + a) / sichten.length; halt();
-    const { stuecke } = await e.finde(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], melde: (v) => { melde('Teile suchen', t(v * 0.6)); } }); halt();
+    const { stuecke } = await e.finde(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], boden: s.boden, melde: (v) => { melde('Teile suchen', t(v * 0.6)); } }); halt();
     await e.benenne(s.bild, s.H, stuecke, { gain: s.gain, drehungen: sichten.length > 3 ? 1 : 4, melde: (v) => melde('Teile benennen', t(0.6 + 0.4 * v)) });
     if (!gruppen.has(s.gr || 0)) gruppen.set(s.gr || 0, []); verschmelze(gruppen.get(s.gr || 0), [stuecke]);
   }
+  for (const [g, L] of gruppen) { const S = sichten.filter((s) => (s.gr || 0) === g); if (S.length > 2) gruppen.set(g, bestaetigt(L, S)); }
   const alle = []; let rechts = null; // Fotos mit anderer Blattlage nebeneinander legen
   for (const [g, L] of gruppen) {
     const x0 = Math.min(0, ...L.map((r) => r.x - r.w)), x1 = Math.max(210, ...L.map((r) => r.x + r.w)), dx = rechts === null ? 0 : rechts - x0 + 60; rechts = x1 + dx;
@@ -73,26 +74,26 @@ const tu = {
     // Mehrere Fotos: gleiche Blattlage angenommen, wenn sich die Bilder überdecken; sonst nebeneinander legen
     return werteAus(ordne(s), melde);
   },
-  async videostart() { video = { F: new Verfolger(), L: [], vor: null, fest: false, verloren: 0 }; },
-  /** Ein Videobild: verfolgen, Schärfe messen, gutes Bild je Stelle behalten. Bis das Blatt erkannt ist, gilt die Lage nur gegenüber dem ersten Bild. */
+  async videostart() { video = { F: new Verfolger(Math.random, { flaechen: true }), L: [], boden: new Map(), zeit: new Map() }; },
+  /** Ein Videobild: verfolgen, Schärfe messen, gutes Bild je Stelle behalten. */
   async videobild({ bild, t }) {
-    const V = video, k = kleiner(bild, 640), f = k.f, S = [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1], Si = [f, 0, 0, 0, f, 0, 0, 0, 1], r = V.F.schritt(k), s = schaerfe(grau(k)); let H = null, rel = null;
-    if (!V.fest) {
-      const M = merkmale(grau(k)); if (!V.vor) rel = [1, 0, 0, 0, 1, 0, 0, 0, 1]; else { const a = abgleich(M, V.vor.M, 170, V.vor.v); if (a) { rel = mal(V.vor.H, mal(Si, mal(a.H, S))); V.vor.v = a.H; } }
-      if (rel) V.vor = { M, H: rel, v: V.vor?.v };
-    }
-    if (r.H && !r.verloren) {
-      H = mal(r.H, S); if (!V.fest) { V.fest = true; V.L = rel ? V.L.map((l) => ({ ...l, ...lage(mal(mal(H, umkehr(rel)), l.H), l.bild) })) : []; V.vor = null; }
-    } else if (V.fest) { V.verloren++; return { verloren: V.verloren }; } else H = rel;
-    if (!H) { V.verloren++; return { verloren: V.verloren }; }
-    const x = { t, schaerfe: s, bild, blatt: r.blatt, ...lage(H, bild) }, l = V.L[V.L.length - 1];
-    if (l && Math.hypot(l.mitte[0] - x.mitte[0], l.mitte[1] - x.mitte[1]) < l.weite * 0.08 && Math.abs(Math.log(l.weite / x.weite)) < 0.15) { if (s > l.schaerfe * 1.05) V.L[V.L.length - 1] = { ...x, mitte: l.mitte, weite: l.weite }; } else V.L.push(x);
-    if (V.L.length > 36) V.L = schluesselbilder(V.L, 26); return { stellen: V.L.length, blatt: r.blatt };
+    const V = video, k = kleiner(bild, 640), f = k.f, r = V.F.schritt(k), fest = (n) => V.F.messbar.has(n);
+    for (const { von, nach, T } of r.ereignisse) { V.L = V.L.map((l) => (l.teil === von ? { ...l, ...lage(mal(T, l.H), l.bild), teil: nach } : l)); for (const z of V.zeit.values()) if (z.teil === von) z.teil = nach; }
+    V.zeit.set(Math.round(t * 100), { t, teil: r.roh ? r.teil : null }); if (!r.roh) return { stellen: V.L.length, riss: true };
+    const H = mal(r.roh, [1 / f, 0, 0, 0, 1 / f, 0, 0, 0, 1]), x = { t, schaerfe: schaerfe(grau(k)), bild, teil: r.teil, klar: r.ruhig, ...lage(H, bild) }, l = V.L[V.L.length - 1]; if (r.blatt && !V.boden.has(r.teil)) V.boden.set(r.teil, bodenfarbe(bild, H));
+    if (l && l.teil === x.teil && Math.hypot(l.mitte[0] - x.mitte[0], l.mitte[1] - x.mitte[1]) < l.weite * 0.08 && Math.abs(Math.log(l.weite / x.weite)) < 0.15) { if (x.schaerfe > l.schaerfe * 1.05) V.L[V.L.length - 1] = { ...x, mitte: l.mitte, weite: l.weite }; } else V.L.push(x);
+    if (V.L.length > 40) { const g = new Map(); for (const l of V.L) g.set(l.teil, (g.get(l.teil) || 0) + 1); const n = [...g].sort((a, b) => b[1] - a[1])[0]; if (n[1] > 6) { const w = new Set(schluesselbilder(V.L.filter((l) => l.teil === n[0]), Math.floor(n[1] * 0.7))); V.L = V.L.filter((l) => l.teil !== n[0] || w.has(l)); } else V.L.splice(Math.max(0, V.L.findIndex((l) => !fest(l.teil))), 1); }
+    return { stellen: V.L.length, blatt: r.blatt };
   },
   async videoende({ ecken }, melde) {
-    const V = video; if (!V.L.length) return { leer: true }; let gain = V.F.gain;
-    if (!V.fest) { if (!ecken) { const b = V.L[0].bild; return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } }; } const B = mal(massstab(ecken), umkehr(V.L[0].H)); gain = weiss(V.L[0].bild, ecken); V.L = V.L.map((l) => ({ ...l, ...lage(mal(B, l.H), l.bild) })); }
-    const s = schluesselbilder(V.L, 20).map((l) => ({ bild: l.bild, H: l.H, gain, blatt: blattfeld })), o = await werteAus(s, melde); video = null; return { ...o, verloren: V.verloren };
+    const V = video; if (!V.L.length) return { leer: true }; const gain = new Map(V.F.messbar);
+    if (!gain.size) { // nie ein Blatt gesehen: Ecken von Hand im ersten Bild
+      const l = V.L[0], b = l.bild; if (!ecken) return { ohneBlatt: [0], bild: { w: b.w, h: b.h, d: b.d.slice() } };
+      const T = mal(massstab(ecken), umkehr(l.H)); gain.set(l.teil, weiss(b, ecken)); V.boden.set(l.teil, bodenfarbe(b, massstab(ecken))); V.L = V.L.map((x) => (x.teil === l.teil ? { ...x, ...lage(mal(T, x.H), x.bild) } : x));
+    }
+    const klar = V.L.filter((l) => l.klar && gain.has(l.teil)), G = klar.length > 2 ? klar : V.L.filter((l) => gain.has(l.teil)), s = [...gain].flatMap(([n, g]) => { const l = G.filter((x) => x.teil === n); if (!l.length) return []; return schluesselbilder(l, Math.max(4, Math.round((24 * l.length) / G.length))).map((x) => ({ bild: x.bild, H: x.H, gr: n, gain: g, blatt: blattfeld, boden: V.boden.get(n) })); });
+    const luecken = []; for (const z of [...V.zeit.values()].sort((a, b) => a.t - b.t)) { const u = luecken[luecken.length - 1]; if (gain.has(z.teil)) { if (u) u.zu = true; } else if (u && !u.zu) u.bis = z.t; else luecken.push({ von: z.t, bis: z.t }); }
+    const o = await werteAus(s, melde); video = null; return { ...o, luecken: luecken.filter((u) => u.bis - u.von >= 1).map((u) => [u.von, u.bis]) };
   },
   // Live: Verfolgen und Erkennen laufen in zwei Arbeitern nebeneinander
   async folgestart() { folge = new Verfolger(); },

@@ -17,12 +17,41 @@ export function merkmale(g0, proFeld = 6, feld = 40) {
   const P = [];
   for (let fy = 0; fy < h; fy += feld) for (let fx = 0; fx < w; fx += feld) {
     const l = []; for (let y = Math.max(m, fy); y < Math.min(h - m, fy + feld); y++) for (let x = Math.max(m, fx); x < Math.min(w - m, fx + feld); x++) { const k = y * w + x, v = E[k]; if (v > 40 && v >= E[k - 1] && v > E[k + 1] && v >= E[k - w] && v > E[k + w] && v >= E[k - w - 1] && v > E[k + w + 1]) l.push([v, x, y]); }
-    l.sort((a, b) => b[0] - a[0]); for (const q of l.slice(0, proFeld)) P.push(q);
+    l.sort((a, b) => b[0] - a[0]); l.slice(0, proFeld).forEach((q, i) => P.push([...q, i]));
   }
-  return P.map(([, x, y]) => {
+  const L = P.map(([, x, y, rang]) => {
     const f = new Float32Array(81); let s = 0, i = 0; for (let v = -PR; v <= PR; v++) for (let u = -PR; u <= PR; u++) { const q = d[(y + 2 * v) * w + x + 2 * u] ?? 0; f[i++] = q; s += q; }
-    s /= 81; let e = 0; for (i = 0; i < 81; i++) { f[i] -= s; e += f[i] * f[i]; } e = Math.sqrt(e) || 1; for (i = 0; i < 81; i++) f[i] /= e; return { x, y, f };
-  });
+    s /= 81; let e = 0; for (i = 0; i < 81; i++) { f[i] -= s; e += f[i] * f[i]; } e = Math.sqrt(e) || 1; for (i = 0; i < 81; i++) f[i] /= e; return { x, y, f, rang };
+  }); L.glatt = g; return L;
+}
+/** Beschreibt jedes Merkmal durch die Kantenrichtungen seiner Umgebung (4×4 Felder, 8 Richtungen), ausgerichtet nach der stärksten Richtung. */
+function beschreibe(M) {
+  if (M.r) return M.r; const { w, h, d } = M.glatt, G = new Float32Array(w * h), W = new Float32Array(w * h), T = 2 * Math.PI;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x, a = d[k + 1] - d[k - 1], b = d[k + w] - d[k - w]; G[k] = Math.hypot(a, b); W[k] = Math.atan2(b, a); }
+  const R = 9, raus = []; for (const p of M) { if (p.rang > 2) continue; // die stärksten je Feld genügen und sparen viel Zeit
+    const hist = new Float32Array(36); for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) { const x = p.x + u, y = p.y + v; if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue; const k = y * w + x; hist[Math.floor(((W[k] + T) % T) / T * 36) % 36] += G[k] * Math.exp(-(u * u + v * v) / 60); }
+    const H = hist.map((_, i) => hist[(i + 35) % 36] + 2 * hist[i] + hist[(i + 1) % 36]), m = Math.max(...H);
+    for (let i = 0; i < 36; i++) { // auch eine zweite, fast gleich starke Richtung gilt
+      if (H[i] < m * 0.8 || H[i] < H[(i + 35) % 36] || H[i] <= H[(i + 1) % 36]) continue; const t = ((i + 0.5) / 36) * T, c = Math.cos(t), s = Math.sin(t), f = new Float32Array(128);
+      for (let v = -11; v <= 11; v++) for (let u = -11; u <= 11; u++) {
+        const x = Math.round(p.x + u * c - v * s), y = Math.round(p.y + u * s + v * c); if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue; const k = y * w + x, g = G[k] * Math.exp(-(u * u + v * v) / 128), X = (u + 11.5) / 23 * 4 - 0.5, Y = (v + 11.5) / 23 * 4 - 0.5, o = (((W[k] - t + 2 * T) % T) / T) * 8, x0 = Math.floor(X), y0 = Math.floor(Y), o0 = Math.floor(o);
+        for (let q = 0; q < 8; q++) { const a = x0 + (q & 1), b = y0 + ((q >> 1) & 1), e = o0 + (q >> 2); if (a < 0 || b < 0 || a > 3 || b > 3) continue; f[(b * 4 + a) * 8 + (e % 8)] += g * (1 - Math.abs(X - a)) * (1 - Math.abs(Y - b)) * (1 - Math.abs(o - e)); }
+      }
+      let e = 0; for (const z of f) e += z; e ||= 1; for (let j = 0; j < 128; j++) f[j] = Math.sqrt(f[j] / e); raus.push({ x: p.x, y: p.y, f }); // Hellinger-Mass
+    }
+  }
+  M.glatt = null; return (M.r = raus);
+}
+/** Erkennt dieselbe Stelle auch gedreht, aus anderer Höhe oder Tage später wieder. Schätzt a → b aus Merkmalen im ganzen Bild. */
+export function wiedererkennen(MA, MB, zufall = Math.random) {
+  const A = beschreibe(MA), B = beschreibe(MB), beste = (P, Q) => P.map((p) => { let b1 = -1, b2 = -1, q = -1; for (let i = 0; i < Q.length; i++) { const f = Q[i].f; let s = 0; for (let j = 0; j < 128; j++) s += p.f[j] * f[j]; if (s > b1) { if (q < 0 || Math.hypot(Q[q].x - Q[i].x, Q[q].y - Q[i].y) > 3) b2 = b1; b1 = s; q = i; } else if (s > b2 && Math.hypot(Q[q].x - Q[i].x, Q[q].y - Q[i].y) > 3) b2 = s; } return 1 - b1 < 0.72 * (1 - b2) ? q : -1; });
+  const paare = [], schon = new Set(); beste(A, B).forEach((q, i) => { if (q < 0) return; const k = [A[i].x, A[i].y, B[q].x, B[q].y].join(); if (!schon.has(k)) { schon.add(k); paare.push([[A[i].x, A[i].y], [B[q].x, B[q].y]]); } }); if (paare.length < 10) return null;
+  let gut = []; for (let n = 0; n < 1500; n++) { // Drehung, Grösse und Verschiebung aus zwei Paaren
+    const [p, q] = paare[Math.floor(zufall() * paare.length)], [u, v] = paare[Math.floor(zufall() * paare.length)], dx = u[0] - p[0], dy = u[1] - p[1], l = dx * dx + dy * dy; if (l < 900) continue; const ex = v[0] - q[0], ey = v[1] - q[1], a = (dx * ex + dy * ey) / l, b = (dx * ey - dy * ex) / l, m = Math.hypot(a, b); if (m < 0.4 || m > 2.5) continue;
+    const g = paare.filter(([s, t]) => { const x = s[0] - p[0], y = s[1] - p[1]; return Math.hypot(q[0] + a * x - b * y - t[0], q[1] + b * x + a * y - t[1]) < 4 + 0.05 * Math.hypot(x, y); }); if (g.length > gut.length) gut = g;
+  }
+  if (gut.length < 9) return null; let H = null; for (let i = 0; i < 5; i++) { const G = homographie(gut.map((q) => q[0]), gut.map((q) => q[1])); if (!G) return null; H = G; const g = paare.filter(([s, t]) => { const c = abb(H, ...s); return Math.hypot(c[0] - t[0], c[1] - t[1]) < 3; }); if (g.length < 9) return null; gut = g; }
+  const x = gut.map((q) => q[0][0]), y = gut.map((q) => q[0][1]), breit = Math.min(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)); return { H, paare: paare.length, drin: gut.length, breit };
 }
 /** Paart Merkmale zweier Bilder und schätzt die Abbildung a → b. weit = grösste erwartete Verschiebung. */
 export function abgleich(A, B, weit = 160, vor = null, zufall = Math.random) {

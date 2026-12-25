@@ -92,39 +92,44 @@ function geradenViereck(rand) {
   if (!gut) return null; let f = 0; for (let i = 0; i < 4; i++) f += gut[i][0] * gut[(i + 1) % 4][1] - gut[(i + 1) % 4][0] * gut[i][1]; return f < 0 ? gut.reverse() : gut;
 }
 /** Sucht das weisse A4-Blatt. Gibt die vier Ecken in Bildpixeln zurück oder null. */
-export function findeA4(bild) {
-  const b = kleiner(bild, 560), n = b.w * b.h, V = new Float32Array(n), S = new Float32Array(n), hist = [], kand = [];
-  for (let i = 0; i < n; i++) { const r = b.d[i * 4], g = b.d[i * 4 + 1], c = b.d[i * 4 + 2], mx = Math.max(r, g, c), mn = Math.min(r, g, c); V[i] = mn; S[i] = (mx - mn) / (mx + 1); if (i % 7 === 0) hist.push(mn); }
+export function findeA4(bild, fein = 560) {
+  const b = kleiner(bild, fein), n = b.w * b.h, V = new Float32Array(n), S = new Float32Array(n), kand = [], L = new Uint8Array(n), st = new Int32Array(n), xl = new Int16Array(b.h), xr = new Int16Array(b.h), yo = new Int16Array(b.w), yu = new Int16Array(b.w);
+  // Im Schatten oder bei gemischtem Licht ist Papier nicht weiss, sondern bläulich. Dann hebt es sich nur im Blau vom Boden ab.
+  for (const blau of [false, true]) { const hist = [];
+  if (blau) for (let i = 0; i < n; i++) { const r = b.d[i * 4], g = b.d[i * 4 + 1], c = b.d[i * 4 + 2]; V[i] = c; S[i] = c >= g - 4 && g >= r - 6 ? 0.55 * ((c - Math.min(r, g)) / (c + 1)) : 1; if (i % 7 === 0) hist.push(c); }
+  else for (let i = 0; i < n; i++) { const r = b.d[i * 4], g = b.d[i * 4 + 1], c = b.d[i * 4 + 2], mx = Math.max(r, g, c), mn = Math.min(r, g, c); V[i] = mn; S[i] = (mx - mn) / (mx + 1); if (i % 7 === 0) hist.push(mn); }
   hist.sort((x, y) => x - y); const pz = (q) => hist[Math.floor(q * (hist.length - 1))];
   const u0 = pz(0.4), o0 = pz(0.97), hell = [...new Set([0.45, 0.6, 0.72, 0.82, 0.9].map(pz).concat([1, 2, 3, 4, 5, 6, 7, 8].map((i) => Math.round(u0 + ((o0 - u0) * i) / 9))))].sort((x, y) => x - y).filter((v, i, l) => !i || v - l[i - 1] > 2);
   const schon = new Set(); // dieselbe Fläche kommt bei vielen Schwellen wieder
-  for (const sat of [0.07, 0.12, 0.18, 0.3]) for (const v of hell) {
-    if (v < 60) continue; const L = new Uint8Array(n), st = new Int32Array(n);
+  for (const sat of blau ? [0.12, 0.24] : [0.07, 0.12, 0.18, 0.3]) for (const v of hell) {
+    if (v < 60) continue;
     for (let i = 0; i < n; i++) L[i] = V[i] >= v && S[i] <= sat ? 1 : 0;
     for (let i = 0; i < n; i++) {
-      if (L[i] !== 1) continue; let top = 0, a = 0, rand = 0; st[top++] = i; L[i] = 2; const lo = new Map(), sp = new Map(), sum = [0, 0, 0];
+      if (L[i] !== 1) continue; let top = 0, a = 0, rand = 0; st[top++] = i; L[i] = 2; xr.fill(-1); yu.fill(-1); let s0 = 0, s1 = 0, s2 = 0;
       while (top) {
-        const k = st[--top], x = k % b.w, y = (k / b.w) | 0; a++; sum[0] += b.d[k * 4]; sum[1] += b.d[k * 4 + 1]; sum[2] += b.d[k * 4 + 2]; if (!x || !y || x === b.w - 1 || y === b.h - 1) rand++;
-        const e = lo.get(y); if (!e) lo.set(y, [x, x]); else { if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
-        const f = sp.get(x); if (!f) sp.set(x, [y, y]); else { if (y < f[0]) f[0] = y; if (y > f[1]) f[1] = y; }
+        const k = st[--top], x = k % b.w, y = (k / b.w) | 0; a++; s0 += b.d[k * 4]; s1 += b.d[k * 4 + 1]; s2 += b.d[k * 4 + 2]; if (!x || !y || x === b.w - 1 || y === b.h - 1) rand++;
+        if (xr[y] < 0) xl[y] = xr[y] = x; else if (x < xl[y]) xl[y] = x; else if (x > xr[y]) xr[y] = x;
+        if (yu[x] < 0) yo[x] = yu[x] = y; else if (y < yo[x]) yo[x] = y; else if (y > yu[x]) yu[x] = y;
         if (x > 0 && L[k - 1] === 1) { L[k - 1] = 2; st[top++] = k - 1; } if (x < b.w - 1 && L[k + 1] === 1) { L[k + 1] = 2; st[top++] = k + 1; }
         if (y > 0 && L[k - b.w] === 1) { L[k - b.w] = 2; st[top++] = k - b.w; } if (y < b.h - 1 && L[k + b.w] === 1) { L[k + b.w] = 2; st[top++] = k + b.w; }
       }
       if (a < n * 0.006 || a > n * 0.7 || rand > Math.sqrt(a) * 0.25) continue;
       const kz = i + ':' + Math.round((a / n) * 1500); if (schon.has(kz)) continue; schon.add(kz);
-      const p = []; for (const [y, [l, r]] of lo) p.push([l, y], [r + 1, y], [l, y + 1], [r + 1, y + 1]);
-      const rand4 = p; for (const [x, [o, u]] of sp) rand4.push([x + 0.5, o], [x + 0.5, u + 1]);
-      for (const q of [geradenViereck(rand4), viereck(huelle(p))]) {
+      const sum = [s0, s1, s2], p = []; for (let y = 0; y < b.h; y++) if (xr[y] >= 0) p.push([xl[y], y], [xr[y] + 1, y], [xl[y], y + 1], [xr[y] + 1, y + 1]);
+      const hu = huelle(p); if (a < 0.5 * flaeche(hu)) continue; // zerfranster Fleck, kein Papier
+      const rand4 = p; for (let x = 0; x < b.w; x++) if (yu[x] >= 0) rand4.push([x + 0.5, yo[x]], [x + 0.5, yu[x] + 1]);
+      for (const q of [geradenViereck(rand4), viereck(hu)]) {
         if (!q || q.some((e) => !(e[0] > -b.w && e[1] > -b.h && e[0] < 2 * b.w && e[1] < 2 * b.h))) continue;
         const F = flaeche(q), voll = a / F, se = q.map((e, j) => Math.hypot(e[0] - q[(j + 1) % 4][0], e[1] - q[(j + 1) % 4][1])), l1 = (se[0] + se[2]) / 2, l2 = (se[1] + se[3]) / 2, ver = Math.max(l1, l2) / Math.min(l1, l2);
         const schief = Math.max(Math.abs(se[0] - se[2]) / l1, Math.abs(se[1] - se[3]) / l2); if (voll < 0.82 || voll > 1.2 || ver > 2.4 || schief > 0.55) continue;
-        const hellw = (sum[0] + sum[1] + sum[2]) / 3 / a / 255, punkte = 3 - Math.abs(1 - voll) * 3 - Math.abs(Math.log(ver / 1.414)) * 2.2 - schief + Math.min(0.5, Math.sqrt(a / n)) + hellw - sat; if (punkte > 1.9) kand.push({ punkte, q });
+        const hellw = (sum[0] + sum[1] + sum[2]) / 3 / a / 255, punkte = 3 - Math.abs(1 - voll) * 3 - Math.abs(Math.log(ver / 1.414)) * 2.2 - schief + Math.min(0.5, Math.sqrt(a / n)) + hellw - sat; if (punkte > 1.9) kand.push({ punkte, q, w3: sum.map((v) => v / a) });
       }
     }
   }
+  }
   // Die Helligkeitsschwelle kann das Blatt im Schatten anschneiden. Darum zählt, wo ringsum eine echte Kante liegt.
   kand.sort((a, b2) => b2.punkte - a.punkte); const wahl = []; for (const k of kand) if (wahl.length < 14 && !wahl.some((o) => o.q.every((p, i) => Math.hypot(p[0] - k.q[i][0], p[1] - k.q[i][1]) < 1.5))) wahl.push(k);
-  let gut = null; for (const k of wahl) { const halt = [], e = verfeinere(bild, k.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3, halt), fehler = kameraFehler(e, bild.w, bild.h), wert = k.punkte + 2.5 * Math.min(...halt) + halt.reduce((s, v) => s + v, 0) / 4 - 6 * Math.max(0, Math.min(0.5, fehler - 0.04)); if (!gut || wert > gut.wert) gut = { wert, e, halt, fehler }; }
+  let gut = null; for (const k of wahl) { const halt = [], e = verfeinere(bild, k.q.map((p) => [p[0] * b.f, p[1] * b.f]), b.f * 3 + 3, halt, k.w3), fehler = kameraFehler(e, bild.w, bild.h), wert = k.punkte + 2.5 * Math.min(...halt) + halt.reduce((s, v) => s + v, 0) / 4 - 6 * Math.max(0, Math.min(0.5, fehler - 0.04)); if (!gut || wert > gut.wert) gut = { wert, e, halt, fehler }; }
   return gut && gut.wert > 3 ? Object.assign(gut.e, { halt: Math.min(...gut.halt), fehler: gut.fehler }) : null;
 }
 /** Passen die Ecken zu einem A4-Blatt vor einer echten Kamera? 0 = genau, ab etwa 0.15 kaum möglich. */
@@ -136,8 +141,9 @@ export function kameraFehler(ecken, w, h) {
   return best;
 }
 /** Blattkanten in voller Auflösung nachmessen. */
-export function verfeinere(b, ecken, w, halt = []) {
-  const hell = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= b.w || y >= b.h) return -1; const k = (y * b.w + x) * 4; return Math.min(b.d[k], b.d[k + 1], b.d[k + 2]); };
+export function verfeinere(b, ecken, w, halt = [], papier = [255, 255, 255]) {
+  const W3 = papier.map((v) => Math.max(...papier) / Math.max(v, 1));
+  const hell = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= b.w || y >= b.h) return -1; const k = (y * b.w + x) * 4; return Math.min(b.d[k] * W3[0], b.d[k + 1] * W3[1], b.d[k + 2] * W3[2]); }; // Papier zählt als weiss
   const mx = ecken.reduce((s, e) => s + e[0], 0) / 4, my = ecken.reduce((s, e) => s + e[1], 0) / 4, linien = [];
   for (let i = 0; i < 4; i++) {
     const p = ecken[i], q = ecken[(i + 1) % 4], L = Math.hypot(q[0] - p[0], q[1] - p[1]); let nx = (q[1] - p[1]) / L, ny = -(q[0] - p[0]) / L; if (nx * (mx - p[0]) + ny * (my - p[1]) > 0) { nx = -nx; ny = -ny; }
@@ -174,6 +180,17 @@ export function weiss(bild, ecken) {
   for (let i = 0; i < 400; i++) { const u = (i % 20) / 19 * 1.6 - 0.8, v = Math.floor(i / 20) / 19 * 1.6 - 0.8, a = ecken[0], b = ecken[1], d = ecken[3], x = Math.round(c[0] + (u * (b[0] - a[0]) + v * (d[0] - a[0])) / 2), y = Math.round(c[1] + (u * (b[1] - a[1]) + v * (d[1] - a[1])) / 2); if (x < 0 || y < 0 || x >= bild.w || y >= bild.h) continue; const k = (y * bild.w + x) * 4; for (let j = 0; j < 3; j++) w[j].push(bild.d[k + j]); }
   if (w[0].length < 50) return [1, 1, 1];
   return w.map((l) => { l.sort((a, b) => a - b); return Math.min(2, Math.max(0.6, 232 / (l[Math.floor(l.length * 0.6)] + 1))); });
+}
+/** Wie unruhig ist die Fläche im Viereck? Leeres Papier liegt nahe 0, eine Platte mit Noppen oder ein Prospekt klar über 0.05. */
+export function unruhe(bild, ecken) {
+  const Hi = umkehr(massstab(ecken)), g = (x, y) => { const u = abb(Hi, x, y), i = Math.round(u[0]), j = Math.round(u[1]); return i < 0 || j < 0 || i >= bild.w || j >= bild.h ? -1 : bild.d[(j * bild.w + i) * 4 + 1]; }; let n = 0, s = 0;
+  for (let y = 12; y < 285; y += 7) for (let x = 12; x < 198; x += 7) { const a = g(x, y), b = g(x + 5, y), c = g(x, y + 5); if (a < 0 || b < 0 || c < 0) continue; n++; if (Math.max(Math.abs(a - b), Math.abs(a - c)) > 0.06 * (a + 1)) s++; }
+  return n ? s / n : 1;
+}
+/** Farbe des Bodens gleich neben dem Blatt, als Vergleich für Stellen mit anderem Licht. H: Bild → mm. */
+export function bodenfarbe(bild, H) {
+  const Hi = umkehr(H), w = [[], [], []]; for (let y = -45; y <= 342; y += 5) for (let x = -45; x <= 255; x += 5) { if (x > -8 && x < 218 && y > -8 && y < 305) continue; const u = abb(Hi, x, y), i = Math.round(u[0]), j = Math.round(u[1]); if (i < 0 || j < 0 || i >= bild.w || j >= bild.h) continue; const k = (j * bild.w + i) * 4; for (let c = 0; c < 3; c++) w[c].push(bild.d[k + c]); }
+  return w[0].length < 60 ? null : w.map((l) => { l.sort((a, b) => a - b); return l[l.length >> 1]; });
 }
 /** Örtliche Auflösung in Pixel je mm am Bodenpunkt (x,y); Hi = mm → Bild. */
 export function dichte(Hi, x, y) { const a = abb(Hi, x, y), b = abb(Hi, x + 1, y), c = abb(Hi, x, y + 1); return Math.sqrt(Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))); }

@@ -25,23 +25,27 @@ function einfarbig(bild, Hi, r, gain) { const s = entzerre(bild, Hi, r.x - r.w /
 /** Gilt ein Vorschlag ohne Nachfrage? Bei diesen Schwellen stimmen Form und Farbe zusammen in rund vier von fünf Fällen. */
 export const sicher = (d) => d.vorschlaege[0].p > 0.75 && d.pFarbe > 0.7;
 /**
- * Das Licht ist selten überall gleich: das Blatt liegt im Schatten, die Teile an der Sonne. Der freie Boden rund um ein Teil
- * zeigt, wie hell es dort ist. Gibt eine Funktion (x, y) → Faktor zum Abgleich am Blatt zurück; 1 = gleich hell wie beim Blatt.
+ * Das Licht ist selten überall gleich: das Blatt liegt am Fenster, die Teile unter der Lampe. Der freie Boden rund um ein Teil
+ * zeigt, wie hell und wie farbig es dort ist. Gibt eine Funktion (x, y) → Faktoren für R, G, B zurück; 1 = Licht wie beim Blatt.
+ * boden: Farbe des Bodens beim Blatt, wenn dieses Bild das Blatt nicht zeigt.
  */
-export function lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, blatt, S = 4) {
-  const P = []; for (let y = S >> 1; y < h; y += S) for (let x = S >> 1; x < w; x += S) {
+export function lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, blatt, boden = null, S = 4) {
+  const P = [], eins = [1, 1, 1]; for (let y = S >> 1; y < h; y += S) for (let x = S >> 1; x < w; x += S) {
     if (F[y * w + x] > 0.1) continue; const X = x0 + x * z, Y = y0 + y * z; if (X > blatt.x0 && X < blatt.x1 && Y > blatt.y0 && Y < blatt.y1) continue;
-    const u = abb(Hi, X, Y), i = Math.round(u[0]), j = Math.round(u[1]); if (i < 0 || j < 0 || i >= bild.w || j >= bild.h) continue; const k = (j * bild.w + i) * 4; P.push([X, Y, 0.3 * bild.d[k] + 0.59 * bild.d[k + 1] + 0.11 * bild.d[k + 2]]);
+    const u = abb(Hi, X, Y), i = Math.round(u[0]), j = Math.round(u[1]); if (i < 0 || j < 0 || i >= bild.w || j >= bild.h) continue; const k = (j * bild.w + i) * 4; P.push([X, Y, bild.d[k], bild.d[k + 1], bild.d[k + 2]]);
   }
-  const mitte = (l) => { l.sort((a, b) => a - b); return l[l.length >> 1]; }, R = 50, ring = P.filter(([x, y]) => x > blatt.x0 - R && x < blatt.x1 + R && y > blatt.y0 - R && y < blatt.y1 + R).map((p) => p[2]);
-  if (ring.length < 60) return () => 1; const soll = mitte(ring);
-  return (x, y, r = 45) => { const l = []; for (const p of P) if (Math.abs(p[0] - x) < r && Math.abs(p[1] - y) < r) l.push(p[2]); return l.length < 25 ? 1 : Math.max(0.72, Math.min(1.2, (soll / (mitte(l) + 1)) ** 0.75)); };
+  const mitte = (L) => [2, 3, 4].map((c) => { const l = L.map((p) => p[c]).sort((a, b) => a - b); return l[l.length >> 1] + 1; }), hell = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], R = 50;
+  if (!boden) { const ring = P.filter(([x, y]) => x > blatt.x0 - R && x < blatt.x1 + R && y > blatt.y0 - R && y < blatt.y1 + R); if (ring.length < 60) return () => eins; boden = mitte(ring); }
+  return (x, y, r = 45) => {
+    const l = P.filter((p) => Math.abs(p[0] - x) < r && Math.abs(p[1] - y) < r); if (l.length < 25) return eins; const m = mitte(l), v = hell(boden) / hell(m), a = Math.max(0.72, Math.min(1.25, v ** 0.75));
+    return m.map((c, i) => { const q = Math.log(boden[i] / c / v), f = Math.sign(q) * Math.max(0, Math.abs(q) - 0.07); return a * Math.exp(Math.max(-0.29, Math.min(0.29, f))); }); // Helligkeit und Farbstich getrennt; kleine Unterschiede sind nur Holzmaserung
+  };
 }
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
-  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [] } = {}) {
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     const m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * FP) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * FP) / 32) * 32, w = W / 2, h = HH / 2;
     const F = new Float32Array(w * h), K = new Float32Array(w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
@@ -57,7 +61,7 @@ export class Erkenner {
         if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; K[g] = sig(a[k * k + y * k + x]); }
       }
     }
-    const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0]) : () => 1;
+    const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
     for (const s of stuecke(F, K, w, h, z)) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, gain)))) continue; // leere Stelle auf dem Blatt
@@ -89,7 +93,7 @@ export class Erkenner {
     for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
     for (let i = 0; i < auftr.length; i += 8) {
       const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length);
-      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g) => g * (r.licht || 1))); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
+      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
       const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
       t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
     }
@@ -117,6 +121,16 @@ export function gleicherOrt(o, r) { const d = Math.hypot(o.x - r.x, o.y - r.y), 
 export function ohneBruch(alle, ganze = alle) {
   const S = ganze.filter((r) => r.ganz && r.stuecke).flatMap((r) => r.stuecke); if (!S.length) return alle;
   for (let i = alle.length - 1; i >= 0; i--) if (!alle[i].ganz && S.some((s) => gleicherOrt(alle[i], s) !== null)) alle.splice(i, 1); return alle;
+}
+/**
+ * Was mehrere Bilder zeigen, muss auch in mehreren gefunden worden sein. sichten: {bild, H} aller Bilder.
+ * Entfernt einmalige Funde an Stellen, die oft zu sehen waren, und Kästchen, die grösstenteils in einem besser belegten liegen.
+ */
+export function bestaetigt(alle, sichten, anteil = 0.34) {
+  const V = sichten.map((s) => [umkehr(s.H), s.bild]); for (const r of alle) { let n = 0; for (const [Hi, b] of V) { const m = Math.max(r.w, r.h) / 2 + 4; if ([[-m, -m], [m, -m], [m, m], [-m, m]].every(([x, y]) => { const [u, v] = abb(Hi, r.x + x, r.y + y); return u > 2 && v > 2 && u < b.w - 3 && v < b.h - 3; })) n++; } r.moeglich = Math.max(n, 1); r.beleg = (r.sichten || 1) / r.moeglich; }
+  const L = alle.filter((r) => r.moeglich < 3 || r.beleg >= anteil).sort((a, b) => (b.sichten || 1) * (b.ganz ? 1.5 : 1) - (a.sichten || 1) * (a.ganz ? 1.5 : 1)), o = [];
+  for (const r of L) { const A = r.w * r.h; if (!o.some((q) => { const x = Math.min(r.x + r.w / 2, q.x + q.w / 2) - Math.max(r.x - r.w / 2, q.x - q.w / 2), y = Math.min(r.y + r.h / 2, q.y + q.h / 2) - Math.max(r.y - r.h / 2, q.y - q.h / 2); return x > 0 && y > 0 && x * y > 0.6 * Math.min(A, q.w * q.h) && Math.max(A, q.w * q.h) < 6 * Math.min(A, q.w * q.h) && (r.sichten || 1) < (q.sichten || 1); })) o.push(r); }
+  return o;
 }
 /** Dasselbe Teil aus mehreren Bildern: nach Ort zusammenführen, Bewertungen mitteln. */
 export function verschmelze(alle, listen) {

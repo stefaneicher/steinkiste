@@ -26,13 +26,18 @@ async function verarbeiteVideo(datei, n) {
     await new Promise((g, s) => { v.onloadeddata = g; v.onerror = () => s(new Error('Dieses Video lässt sich hier nicht abspielen.')); });
     if (!isFinite(v.duration)) { v.currentTime = 1e7; await new Promise((g) => { v.onseeked = g; setTimeout(g, 3000); }); }
     const D = Math.min(v.duration, 180), dt = Math.max(0.2, D / 260), f = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * f); c.height = Math.round(v.videoHeight * f); const g = c.getContext('2d', { willReadFrequently: true });
-    await rechne('videostart'); let verloren = 0;
-    for (let t = 0.05; t < D; t += dt) {
-      if (n !== laufnr) return null; await new Promise((ok) => { let e = false; const f = () => { if (!e) { e = true; ok(); } }; v.onseeked = f; setTimeout(f, 2500); v.currentTime = t; });
-      g.drawImage(v, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height), r = await rechne('videobild', { bild: { w: c.width, h: c.height, d: d.data }, t }, null, [d.data.buffer]); if (r.verloren) verloren = r.verloren; lauf('Video ansehen', t / D);
+    await rechne('videostart');
+    const bild = async (t) => {
+      await new Promise((ok) => { let e = false; const f = () => { if (!e) { e = true; ok(); } }; v.onseeked = f; setTimeout(f, 2500); v.currentTime = t; });
+      g.drawImage(v, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height); return rechne('videobild', { bild: { w: c.width, h: c.height, d: d.data }, t }, null, [d.data.buffer]);
+    };
+    for (let t = 0.05, gut = false; t < D; t += dt) {
+      if (n !== laufnr) return null; let r = await bild(t); lauf('Video ansehen', t / D);
+      if (r.riss && gut) for (let i = 1; i <= 3; i++) { if (n !== laufnr) return null; r = await bild(t - dt + (dt * i) / 3); } // schnelle Bewegung: ein Stück zurück und dichter hinsehen
+      gut = !r.riss;
     }
     let r = await rechne('videoende', {}, lauf); if (r.ohneBlatt) { const e = await frageEcken(r.bild); if (!e) return null; zeige('lauf'); r = await rechne('videoende', { ecken: e }, lauf); }
-    if (verloren > 8) r.warnung = 'Bei einigen Stellen war das Video zu schnell oder unscharf. Film sie noch einmal langsamer.'; return r;
+    if (r.luecken?.length) { const z = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; r.warnung = `Nicht ausgewertet: ${r.luecken.slice(0, 3).map(([a, b]) => z(a) + '–' + z(b)).join(', ')}${r.luecken.length > 3 ? ' und weitere' : ''}. Dort fehlt der Massstab, weil die Kamera zu schnell war oder kein Blatt in der Nähe lag. Leg das Blatt dazu und film diese Stellen einzeln.`; } return r;
   } finally { URL.revokeObjectURL(v.src); }
 }
 

@@ -7,9 +7,9 @@ import { verstehe } from '../web/kern/wunsch.js';
 import { ARTEN } from '../web/kern/modelle.js';
 import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
-import { stuecke, verschmelze, Erkenner, lichtkarte } from '../web/kern/erkennung.js';
-import { findeA4, massstab, umkehr, mal, abb, homographie, grau } from '../web/kern/bild.js';
-import { merkmale, abgleich, schluesselbilder } from '../web/kern/video.js';
+import { stuecke, verschmelze, Erkenner, lichtkarte, bestaetigt } from '../web/kern/erkennung.js';
+import { findeA4, massstab, umkehr, mal, abb, homographie, grau, unruhe } from '../web/kern/bild.js';
+import { merkmale, abgleich, wiedererkennen, schluesselbilder } from '../web/kern/video.js';
 import { Verfolger, Schau } from '../web/kern/live.js';
 const kat = new Katalog(JSON.parse(readFileSync(new URL('../web/daten/katalog.json', import.meta.url))));
 const farbe = (n) => kat.farben.find((f) => f.name === n).i;
@@ -66,6 +66,23 @@ test('Live: Lage erst nach zwei Bildern mit Blatt, danach auch ohne Blatt, und W
   const leer = { w: 640, h: 480, d: new Uint8ClampedArray(640 * 480 * 4).fill(90) }; for (let i = 0; i < 6; i++) r = V.schritt(leer); assert.equal(r.H, null); assert.ok(r.verloren);
   for (let i = 0; i < 8 && !r.H; i++) r = V.schritt(bild(7)); assert.ok(r.H, 'Stelle wiedererkannt'); assert.ok(Math.abs(dist(r.H, 7) - 1) < 0.03);
 });
+test('Video: gedrehte Stelle wird wiedererkannt, fremde nicht', () => {
+  const s = boden(), z = zufall(9), M = (x, y, t) => merkmale(grau(kamera(s, lage(x, y, 200, t, 0.03), 640, 480))), a = M(420, 150, 0), r = wiedererkennen(M(440, 170, 2.4), a, z); assert.ok(r && r.drin >= 14, 'wiedererkannt');
+  const p = abb(mal(lage(420, 150, 200, 0, 0.03), r.H), 320, 240), q = abb(lage(440, 170, 200, 2.4, 0.03), 320, 240); assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 4, 'Lage'); const f = wiedererkennen(M(420, -900, 0.4), a, z); assert.ok(!f || f.drin < 14, 'fremde Stelle');
+});
+test('Video: Stück vor dem Blatt wird nachträglich vermessen', () => {
+  const s = boden(), V = new Verfolger(zufall(6), { flaechen: true }), W = (i) => lage(570 - i * 40, 150, 270, 0.02 * i, 0.04); let T = null, erste = null;
+  for (let i = 0; i < 12; i++) { const r = V.schritt(kamera(s, W(i), 640, 480)); erste ||= r.roh; for (const e of r.ereignisse) T = e.T; } assert.ok(T, 'Blatt gefunden');
+  const H = mal(T, erste), l = (H) => { const a = abb(H, 60, 60), b = abb(H, 560, 400); return Math.hypot(a[0] - b[0], a[1] - b[1]); }; nah(l(H) / l(W(0)), 1, 0.04, 'Massstab im ersten Bild');
+});
+test('Blatt mit Blaustich zählt, eine Platte mit Noppen nicht', () => {
+  const s = boden(), H = lage(130, 150, 280, 0.2, 0.05), blau = kamera((x, y) => (x >= 0 && x <= 210 && y >= 0 && y <= 297 ? [159, 190, 228] : s(x, y)), H, 640, 480), e = findeA4(blau); assert.ok(e, 'gefunden'); assert.ok(unruhe(blau, e) < 0.02);
+  const platte = kamera((x, y) => (x >= 0 && x <= 210 && y >= 0 && y <= 297 ? (Math.hypot((x % 8) - 4, (y % 8) - 4) < 2.5 ? [190, 190, 195] : [150, 150, 155]) : s(x, y)), H, 640, 480); assert.ok(unruhe(platte, e) > 0.05);
+});
+test('Video: einmaliger Fund an oft gesehener Stelle fällt weg', () => {
+  const S = Array.from({ length: 6 }, () => ({ bild: { w: 640, h: 480 }, H: [0.5, 0, 0, 0, 0.5, 0, 0, 0, 1] })), r = (x, sichten, w = 16) => ({ x, y: 100, w, h: w, sichten });
+  assert.deepEqual(bestaetigt([r(60, 5), r(120, 1), r(200, 4, 24), r(204, 2, 12)], S).map((q) => q.x), [60, 200]);
+});
 test('Live: gesuchtes Teil wird markiert, weggenommenes verschwindet', async () => {
   const lk = (i) => { const l = new Float32Array(1002); l[i] = 12; return l; }, lf = (i) => { const l = new Float32Array(kat.farben.length); l[i] = 12; return l; }; let da = [{ x: 300, y: 100, f: 3 }, { x: 360, y: 150, f: 7 }];
   const erk = new Erkenner(null, null, null, kat); erk.finde = async () => ({ stuecke: da.map((t) => ({ x: t.x, y: t.y, w: 16, h: 16, f: t.f, rand: false })) }); erk.benenne = async (b, H, l) => { for (const q of l) { q.lk = lk(q.f); q.lf = lf(1); q.sichten = 1; } };
@@ -77,7 +94,7 @@ test('Live: gesuchtes Teil wird markiert, weggenommenes verschwindet', async () 
 test('Licht: Schatten auf dem Boden wird örtlich ausgeglichen', () => {
   const w = 400, h = 400, d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = x < 200 ? 120 : 150, k = (y * w + x) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255; }
   const karte = { F: new Float32Array(w * h), w, h, x0: 0, y0: 0, z: 1 }, l = lichtkarte({ w, h, d }, [1, 0, 0, 0, 1, 0, 0, 0, 1], karte, { x0: 40, y0: 100, x1: 120, y1: 220 });
-  assert.ok(Math.abs(l(60, 300) - 1) < 0.02); assert.ok(l(330, 200) < 0.88 && l(330, 200) > 0.8);
+  assert.ok(l(60, 300).every((v) => Math.abs(v - 1) < 0.02)); assert.ok(l(330, 200).every((v) => v < 0.88 && v > 0.8));
 });
 
 test('Zerlegtes Teil: als Ganzes erkannt zählt es einmal, eine Gruppe bleibt getrennt', async () => {

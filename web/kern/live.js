@@ -2,35 +2,51 @@
  * Live-Betrieb, zwei Hälften: Der Verfolger weiss bei jedem Kamerabild, welche Stelle des Bodens es zeigt (schnell).
  * Die Schau erkennt Teile und merkt sie sich an ihrem Ort auf dem Boden (langsamer, läuft daneben).
  */
-import { findeA4, massstab, weiss, umkehr, mal, abb, grau, bereich, schaerfe } from './bild.js';
-import { merkmale, abgleich } from './video.js';
+import { findeA4, massstab, weiss, unruhe, umkehr, mal, abb, grau, bereich, schaerfe } from './bild.js';
+import { merkmale, abgleich, wiedererkennen } from './video.js';
 import { verschmelze, gleicherOrt, ohneBruch, sicher } from './erkennung.js';
 
-const norm = (H) => H.map((v) => v / H[8]);
+const norm = (H) => H.map((v) => v / H[8]), EINS = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const ort = (H, b) => { const m = abb(H, b.w / 2, b.h / 2), r = abb(H, b.w, b.h / 2); return { m, weite: Math.hypot(m[0] - r[0], m[1] - r[1]) }; };
+/**
+ * Verfolgt den Boden in Abschnitten. Reisst die Verfolgung ab, beginnt ein neuer Abschnitt mit eigener Lage in Bildpunkten.
+ * Ein Abschnitt wird messbar, wenn das Blatt darin auftaucht oder wenn eine Stelle aus einem messbaren Abschnitt wiederkehrt.
+ */
 export class Verfolger {
-  constructor(zufall = Math.random) { this.H = null; this.vor = null; this.anker = []; this.n = 0; this.weg = 0; this.zufall = zufall; this.gain = [1, 1, 1]; this.scharf = 0; this.probe = null; }
-  /** Kleines Kamerabild (etwa 640 breit) → { H: Bild → mm oder null, blatt, ruhig, gain } */
+  /** flaechen: Ein Blatt an unbekannter Stelle gilt als neue Fläche (Video). Sonst gilt es als dasselbe Blatt (live). */
+  constructor(zufall = Math.random, { flaechen = false } = {}) { Object.assign(this, { zufall, flaechen, H: null, vor: null, anker: [], n: 0, weg: 0, gain: [1, 1, 1], scharf: 0, probe: null, teil: 0, messbar: new Map(), letzte: null }); }
+  /** Rechnet einen Abschnitt in eine andere Lage um und meldet es. */
+  haenge(von, nach, T, er) { for (const k of this.anker) if (k.teil === von) { k.H = norm(mal(T, k.H)); k.teil = nach; Object.assign(k, ort(k.H, k.b)); } er.push({ von, nach, T }); this.teil = nach; }
+  /**
+   * Kleines Kamerabild (etwa 640 breit) → { H: Bild → mm oder null, roh: Lage im Abschnitt, teil, ereignisse, blatt, ruhig, verloren, gain }.
+   * ereignisse: Abschnitt «von» heisst jetzt «nach», seine Lagen sind mit T umzurechnen.
+   */
   schritt(bild) {
-    const g = grau(bild), M = merkmale(g), s = schaerfe(g); let H = null, blatt = false; this.n++; this.scharf = Math.max(this.scharf * 0.96, s); const ruhig = s > this.scharf * 0.45; // verwackelte Bilder nicht auswerten
-    const mitte = [bild.w / 2, bild.h / 2];
-    if (this.vor && this.H) { const a = abgleich(M, this.vor.M, this.weg ? 320 : 170, this.vor.v, this.zufall); if (a) { H = mal(this.H, a.H); this.vor.v2 = a.H; } }
-    if (!H && this.anker.length) for (let i = 0; i < Math.min(3, this.anker.length) && !H; i++) { const k = this.anker[(this.n * 3 + i) % this.anker.length], a = abgleich(M, k.M, 1e9, null, this.zufall); if (a && a.drin > 22) H = mal(k.H, a.H); } // Stelle wiedererkennen
-    if (!H || this.n % 15 === 1) {
-      let e = findeA4(bild); if (e) { const s = e.map((p, i) => Math.hypot(p[0] - e[(i + 1) % 4][0], p[1] - e[(i + 1) % 4][1])); if (Math.min(...s) < bild.w * 0.13 || e.halt < 0.55 || e.fehler > 0.1) e = null; }
-      if (e && !this.H) { // erstes Blatt: erst glauben, wenn ein zweites Bild dieselben Ecken zeigt
-        const P = this.probe; this.probe = { e, M }; const a = P && abgleich(M, P.M, 170, null, this.zufall); if (!a || !e.every((p) => { const q = abb(a.H, ...p); return P.e.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 5); })) e = null;
+    const g = grau(bild), M = merkmale(g), s = schaerfe(g), er = [], z = this.zufall, b = { w: bild.w, h: bild.h }, mitte = [b.w / 2, b.h / 2]; let H = null, blatt = false; this.n++; this.scharf = Math.max(this.scharf * 0.96, s); const ruhig = s > this.scharf * 0.45; // verwackelte Bilder nicht auswerten
+    const wieder = (l, zahl) => { for (let i = 0; i < Math.min(zahl, l.length); i++) { const k = l[(this.n * zahl + i) % l.length], a = wiedererkennen(M, k.M, z); if (a && a.drin >= 14 && a.drin > a.paare * 0.25 && a.breit > b.w * 0.12) return { k, H: mal(k.H, a.H) }; } return null; }; // Stelle wiedererkennen
+    if (this.vor) { const a = abgleich(M, this.vor.M, this.weg ? 320 : 170, this.vor.v, z) || (this.vor.v && abgleich(M, this.vor.M, 330, null, z)); if (a) { H = mal(this.H, a.H); this.vor.v2 = a.H; } }
+    if (!H) { const w = wieder(this.anker, 4); if (w) { H = w.H; this.teil = w.k.teil; } }
+    else if (!this.messbar.has(this.teil)) { const w = wieder(this.anker.filter((k) => k.teil !== this.teil && (this.messbar.has(k.teil) || !this.messbar.size)), 3); if (w) { this.haenge(this.teil, w.k.teil, mal(w.H, umkehr(H)), er); H = w.H; } }
+    if (!H && (!this.vor || this.weg >= 3)) { H = EINS; if (this.vor) this.teil = this.neu = (this.neu || 0) + 1; this.vor = null; }
+    const fest = this.messbar.has(this.teil) && !!H;
+    if (fest ? this.n % 15 === 1 : !this.messbar.size || this.probe || this.n % 3 === 1) {
+      let e = findeA4(bild, 340); if (e) { const s = e.map((p, i) => Math.hypot(p[0] - e[(i + 1) % 4][0], p[1] - e[(i + 1) % 4][1])), streng = this.messbar.size && !fest; if (Math.min(...s) < b.w * 0.13 || e.halt < (streng ? 0.8 : 0.55) || e.fehler > (streng ? 0.05 : 0.1) || unruhe(bild, e) > 0.05) e = null; }
+      if (!fest) { // Blatt an unbekannter Stelle: erst glauben, wenn ein zweites Bild dieselben Ecken zeigt
+        const P = this.probe; this.probe = e && { e, M }; const a = e && P && abgleich(M, P.M, 170, null, z); if (!a || !e.every((p) => { const q = abb(a.H, ...p); return P.e.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 5); })) e = null;
       }
       if (e) {
-        const A = massstab(e); this.gain = weiss(bild, e); blatt = true;
         // Dasselbe Blatt kann um 180° gedreht erkannt werden: zur bisherigen Lage passend drehen
-        const D = mal([-1, 0, 210, 0, -1, 297, 0, 0, 1], A), weit = (X) => (H ? Math.hypot(...[0, 1].map((j) => abb(X, ...mitte)[j] - abb(H, ...mitte)[j])) + 200 * drehung(X, H, mitte) : this.H ? drehung(X, this.H, mitte) : 0), B = weit(D) < weit(A) ? D : A;
-        if (!H) H = B; else if (weit(B) < 60) H = B; // sonst wurde das Blatt verschoben oder verwechselt
+        const A = massstab(e), D = mal([-1, 0, 210, 0, -1, 297, 0, 0, 1], A), alt = fest ? H : this.flaechen ? null : this.letzte, weit = (X) => (alt ? (fest ? Math.hypot(...[0, 1].map((j) => abb(X, ...mitte)[j] - abb(H, ...mitte)[j])) : 0) + 200 * drehung(X, alt, mitte) : 0), B = weit(D) < weit(A) ? D : A;
+        if (!fest) { H ||= EINS; const nach = this.flaechen || !this.messbar.size ? this.teil : [...this.messbar.keys()][0]; this.haenge(this.teil, nach, mal(B, umkehr(H)), er); H = B; blatt = true; this.probe = null; }
+        else if (weit(B) < 60) { H = B; blatt = true; } // sonst wurde das Blatt verschoben oder verwechselt
+        if (blatt) { this.gain = weiss(bild, e); this.messbar.set(this.teil, this.gain); }
       }
     }
-    if (!H) { this.weg++; return { H: this.weg > 3 ? null : this.H, blatt: false, ruhig: false, verloren: !!this.H, gain: this.gain }; }
-    H = norm(H); this.weg = 0; this.H = H; this.vor = { M, v: this.vor?.v2 || null }; const m = abb(H, ...mitte), r = abb(H, bild.w, bild.h / 2), weite = Math.hypot(m[0] - r[0], m[1] - r[1]);
-    if (this.anker.every((k) => Math.hypot(k.m[0] - m[0], k.m[1] - m[1]) > weite * 0.55 || k.weite / weite > 1.6 || weite / k.weite > 1.6)) { this.anker.push({ M, H, m, weite }); if (this.anker.length > 24) this.anker.splice(1, 1); }
-    return { H, blatt, ruhig, verloren: false, gain: this.gain };
+    const mm = this.messbar.has(this.teil); if (mm) this.gain = this.messbar.get(this.teil);
+    if (!H) { this.weg++; return { H: mm ? this.H : null, roh: null, teil: this.teil, ereignisse: er, blatt: false, ruhig: false, verloren: this.messbar.size > 0, gain: this.gain }; }
+    H = norm(H); this.weg = 0; this.H = H; if (mm) this.letzte = H; this.vor = { M, v: this.vor?.v2 || null }; const o = ort(H, b);
+    if (ruhig && this.anker.every((k) => k.teil !== this.teil || Math.hypot(k.m[0] - o.m[0], k.m[1] - o.m[1]) > o.weite * 0.55 || k.weite / o.weite > 1.6 || o.weite / k.weite > 1.6)) { this.anker.push({ M, H, b, teil: this.teil, ...o }); if (this.anker.length > 40) { const i = this.anker.findIndex((k) => !this.messbar.has(k.teil)); this.anker.splice(i >= 0 ? i : 1, 1); } }
+    return { H: mm ? H : null, roh: H, teil: this.teil, ereignisse: er, blatt, ruhig, verloren: !mm && this.messbar.size > 0, gain: this.gain };
   }
 }
 const drehung = (A, B, [x, y]) => { const r = (H) => { const a = abb(H, x - 20, y), b = abb(H, x + 20, y); return Math.atan2(b[1] - a[1], b[0] - a[0]); }, d = Math.abs(r(A) - r(B)) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d); };
