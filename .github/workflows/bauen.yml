@@ -69,9 +69,12 @@ jobs:
         with: { name: steinkiste-web, path: web }
       - if: steps.an.outputs.ja
         uses: actions/upload-pages-artifact@v3
-        with: { path: web }
+        with: { path: web, name: 'seite-${{ github.run_attempt }}' } # eigener Name je Versuch, sonst scheitert ein Neustart
+      - if: steps.an.outputs.ja
+        run: sleep 15 # das Paket ist sonst manchmal noch nicht auffindbar
       - if: steps.an.outputs.ja
         uses: actions/deploy-pages@v4
+        with: { artifact_name: 'seite-${{ github.run_attempt }}' }
   release:
     name: Release mit APK anlegen
     needs: android
