@@ -1,5 +1,5 @@
 /** Erfassen: Bild oder Video wählen, auswerten, unsichere Teile bestätigen, in die Kiste buchen. */
-import { sicher } from '../kern/erkennung.js';
+import { sicher, AUS } from '../kern/erkennung.js';
 import { $, el, Z, rechne, brichAb, melde, dialog, zu, teilbild, flaeche, farbreihe, teilwahl, sichere, setteile } from './hilf.js';
 import { live } from './live.js';
 const teile = ['start', 'lauf', 'ecken', 'ergebnis']; let E = null, laufnr = 0;
@@ -57,7 +57,7 @@ function zeichneKarte(aktiv) {
   c.width = k.w; c.height = k.h; const g = c.getContext('2d'); g.drawImage(E.flaeche, 0, 0); const lw = Math.max(2, k.w / 420);
   for (const t of E.teile) { if (t.art === 'weg') continue; g.lineWidth = t === aktiv ? lw * 2.4 : lw; g.strokeStyle = F[t.art]; const x = (t.x - k.x0 - t.w / 2 - 2) * k.p, y = (t.y - k.y0 - t.h / 2 - 2) * k.p; g.strokeRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); if (t === aktiv) { g.fillStyle = '#ffcf1a44'; g.fillRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); } }
 }
-const fotobild = (t) => { const c = el('canvas', { width: 112, height: 112, role: 'img', 'aria-label': 'Ausschnitt aus deinem Bild' }); c.getContext('2d').putImageData(new ImageData(t.bild, 112, 112), 0, 0); return c; };
+const fotobild = (t) => { const c = el('canvas', { width: AUS, height: AUS, role: 'img', 'aria-label': 'Ausschnitt aus deinem Bild' }); c.getContext('2d').putImageData(new ImageData(t.bild, AUS, AUS), 0, 0); return c; };
 function frage(t) {
   const f = $('e-frage'); f.replaceChildren(); if (!t) return; let wahl = t.form, farbe = t.farbeWahl; const offen = E.teile.filter((x) => x.art === 'offen').length;
   const neu = () => {

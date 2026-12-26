@@ -4,6 +4,7 @@ R=os.path.join('ld/x_ldraw-parts/usr/share/ldraw');F={}
 for d in('p/8','p/48','p','parts/s','parts'):
     for n in os.listdir(f'{R}/{d}'):
         if n.lower().endswith('.dat'):F[{'p/8':'8/','p/48':'48/','parts/s':'s/'}.get(d,'')+n.lower()]=f'{R}/{d}/{n}'
+_w=np.linspace(0,2*np.pi,9);MULDE=np.array([[[0,4.08,0],[3.5*np.cos(a),4.08,3.5*np.sin(a)],[3.5*np.cos(b),4.08,3.5*np.sin(b)]] for a,b in zip(_w,_w[1:])])   # LDraw-Einheiten, y nach unten
 @functools.lru_cache(maxsize=6000)
 def roh(n):
     P=[];C=[];S=[]
@@ -27,6 +28,7 @@ def netz(n):
         q=netz(s)
         if q is None or not len(q[0]):continue
         p.append(q[0]@m[3:].reshape(3,3).T+m[:3]);c.append(np.where(q[1]==16,k,q[1]))
+        if s in('stud.dat','stud10.dat','studp01.dat'):p.append(MULDE@m[3:].reshape(3,3).T+m[:3]);c.append(np.full(len(MULDE),900))   # Löchlein unter der Noppe, fehlt in LDraw
     return np.concatenate(p),np.concatenate(c)
 def titel(n):return open(F[n],encoding='utf8',errors='replace').readline()[2:].strip()
 def teil(i):

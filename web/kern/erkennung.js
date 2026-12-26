@@ -2,23 +2,54 @@
  * Erkennung: Finder (wo liegen Teile?) und Namensgeber (was ist es?).
  * Die ONNX-Laufzeit wird hineingereicht, damit derselbe Kern im Browser, in der App und in Tests läuft.
  */
-import { abb, umkehr, entzerre, bereich, dichte } from './bild.js';
-export const FP = 1.6, KACHEL = 320, SCHRITT = 256, AUS = 112, GRUPPE = 1000, LEER = 1001;
+import { abb, umkehr, entzerre, bereich, dichte, blick } from './bild.js';
+export const FP = 1.6, KACHEL = 320, SCHRITT = 256, AUS = 144, GRUPPE = 1000, LEER = 1001;
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
-/** Stücke aus der Teilwahrscheinlichkeit: Kerne trennen, dann in die Fläche wachsen lassen. */
-export function stuecke(F, K, w, h, mmProPixel) {
-  const L = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h); let n = 0, ende = 0;
-  const N = (k, f) => { const x = k % w; if (x > 0) f(k - 1); if (x < w - 1) f(k + 1); if (k >= w) f(k - w); if (k < w * h - w) f(k + w); };
-  const flut = (start, an) => { let a = ende; q[ende++] = start; L[start] = n; while (a < ende) N(q[a++], (j) => { if (L[j] < 0 && an(j)) { L[j] = n; q[ende++] = j; } }); n++; };
-  for (let i = 0; i < w * h; i++) if (L[i] < 0 && K[i] > 0.7) flut(i, (j) => K[j] > 0.7); // streng, damit sich berührende Teile getrennt bleiben
-  for (let a = 0; a < ende; a++) N(q[a], (j) => { if (L[j] < 0 && F[j] > 0.5) { L[j] = L[q[a]]; q[ende++] = j; } }); // alle Kerne wachsen gleich schnell
-  for (let i = 0; i < w * h; i++) if (L[i] < 0 && F[i] > 0.6) flut(i, (j) => F[j] > 0.5);
-  const w0 = Int32Array.from({ length: n }, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?
-  for (let i = 0; i < w * h; i++) if (L[i] >= 0) { if (i % w && L[i - 1] >= 0 && L[i - 1] !== L[i]) w0[wurzel(L[i - 1])] = wurzel(L[i]); if (i >= w && L[i - w] >= 0 && L[i - w] !== L[i]) w0[wurzel(L[i - w])] = wurzel(L[i]); }
-  const o = Array.from({ length: n }, () => ({ n: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1, p: 0, rand: false }));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = L[y * w + x]; if (l < 0) continue; const s = o[l]; s.n++; s.p += F[y * w + x]; if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x; if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y; }
-  return o.map((s, i) => ({ ...s, i, haufen: wurzel(i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
+/** Weiche Karte: Gauss-Filter in x und y */
+function weich(V, w, h, s) {
+  const R = Math.ceil(2.5 * s), kn = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * s * s))), T = new Float32Array(w * h), G = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = V[y * w + x]; if (v) for (let j = Math.max(-R, -x); j <= R && x + j < w; j++) T[y * w + x + j] += kn[j + R] * v; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = T[y * w + x]; if (v) for (let j = Math.max(-R, -y); j <= R && y + j < h; j++) G[(y + j) * w + x] += kn[j + R] * v; }
+  return G;
+}
+/**
+ * Karte → einzelne Teile. F: Teil oder Boden, K: Teil ohne Naht, M: geschätzte Mitte des Teils (x, dann y, in Kartenpunkten).
+ * Jeder Punkt stimmt für die Mitte seines Teils; wo viele Stimmen liegen, ist ein Teil. Das trennt gleichfarbige Nachbarn und hält Teile
+ * zusammen, über denen ein anderes liegt. Die Werte sind an künstlichen Szenen abgestimmt (training/finder.py).
+ */
+export function stuecke(F, K, w, h, mmProPixel, M, { min = 1.5, r0 = 1.5, rf = 0.17, t0 = 3, tf = 0.4, schwelle = 0.3, rest = 0.25, rk = 0.03, e0 = 1, ef = 0.08, ff = 0.35, kern = 0.55, kmin = 5, halb = 0.7 } = {}) {
+  const wh = w * h, V = new Float32Array(wh), px = [];
+  for (let i = 0; i < wh; i++) if (F[i] > schwelle) {
+    px.push(i); const x = M[i], y = M[wh + i], a = Math.floor(x), b = Math.floor(y); if (!(a >= 0 && b >= 0 && a < w - 1 && b < h - 1)) continue;
+    const u = x - a, v = y - b, g = 0.3 + 0.7 * K[i], k = b * w + a; V[k] += g * (1 - u) * (1 - v); V[k + 1] += g * u * (1 - v); V[k + w] += g * (1 - u) * v; V[k + w + 1] += g * u * v;
+  }
+  const G = weich(V, w, h, 1.2); let P = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, g = G[i]; if (g >= min && g >= G[i - 1] && g > G[i + 1] && g >= G[i - w] && g > G[i + w] && g >= G[i - w - 1] && g > G[i + w + 1] && g >= G[i - w + 1] && g > G[i + w - 1]) P.push([x, y]); }
+  const L = new Int32Array(wh).fill(-1), weise = () => { // jeder Punkt zum Gipfel, der seiner Schätzung am nächsten liegt; weit weg von der Mitte ist sie ungenauer
+    const Z = new Map(), S = (x, y) => ((x >> 4) + 1) * 4096 + (y >> 4) + 1; P.forEach((p, i) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const k = S(p[0], p[1]) + a * 4096 + b, l = Z.get(k); if (l) l.push(i); else Z.set(k, [i]); } });
+    for (const i of px) { const X = M[i], Y = M[wh + i]; let b = 1, bi = -1; for (const j of Z.get(S(X, Y)) || []) { const p = P[j], d = Math.hypot(X - p[0], Y - p[1]) / (t0 + tf * Math.hypot((i % w) - p[0], ((i / w) | 0) - p[1])); if (d < b) { b = d; bi = j; } } L[i] = bi; }
+  };
+  const kaesten = () => { const N = P.map((_, i) => ({ i, n: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1, p: 0 })); for (const i of px) if (L[i] >= 0) { const q = N[L[i]], x = i % w, y = (i / w) | 0; q.n++; q.p += F[i]; if (x < q.x0) q.x0 = x; if (x > q.x1) q.x1 = x; if (y < q.y0) q.y0 = y; if (y > q.y1) q.y1 = y; } return N; };
+  weise(); // Nebengipfel nahe bei der Mitte eines grösseren Teils gehören zu diesem, ausser sie liegen sauber um ihre eigene Mitte
+  { const gut = [], eigen = (q) => Math.hypot((q.x0 + q.x1) / 2 - P[q.i][0], (q.y0 + q.y1) / 2 - P[q.i][1]) < e0 + ef * Math.max(q.x1 - q.x0, q.y1 - q.y0) && q.n > ff * (q.x1 - q.x0 + 1) * (q.y1 - q.y0 + 1);
+    for (const q of kaesten().filter((q) => q.n > 3).sort((a, b) => b.n - a.n)) if (!gut.some((a) => Math.hypot(P[q.i][0] - P[a.i][0], P[q.i][1] - P[a.i][1]) < r0 + (eigen(q) ? rk : rf) * Math.max(a.x1 - a.x0, a.y1 - a.y0))) gut.push(q); P = gut.map((q) => P[q.i]); weise(); }
+  // Stücke, die eine Naht vom Rest ihres Teils trennt und die eher auf ihre eigene Mitte zeigen, sind eigene Teile
+  { const C = new Int32Array(wh).fill(-1), St = [], n4 = (i, f) => { const x = i % w; if (x > 0) f(i - 1); if (x < w - 1) f(i + 1); if (i >= w) f(i - w); if (i < wh - w) f(i + w); };
+    for (const s of px) { if (C[s] >= 0 || L[s] < 0 || !(K[s] > kern)) continue; const q = [s], c = { l: L[s], q, x: 0, y: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1 }; C[s] = St.length;
+      for (let a = 0; a < q.length; a++) { const i = q[a], x = i % w, y = (i / w) | 0; c.x += M[i]; c.y += M[wh + i]; if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y; n4(i, (j) => { if (C[j] < 0 && K[j] > kern && L[j] === c.l) { C[j] = St.length; q.push(j); } }); } St.push(c); }
+    const je = new Map(); St.forEach((c) => { if (c.q.length < kmin) return; if (!je.has(c.l)) je.set(c.l, []); je.get(c.l).push(c); }); const saat = [];
+    for (const [l, cs] of je) { if (cs.length < 2) continue; cs.sort((a, b) => b.q.length - a.q.length); let ab = false;
+      for (const c of cs.slice(1)) { const n = c.q.length, mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, vx = P[l][0] - mx, vy = P[l][1] - my, t = ((c.x / n - mx) * vx + (c.y / n - my) * vy) / (vx * vx + vy * vy + 1e-6); if (t < halb) { const k = P.length; P.push([mx, my]); for (const i of c.q) { L[i] = k; saat.push(i); } ab = true; } }
+      if (ab) for (const c of cs) if (L[c.q[0]] === l) for (const i of c.q) saat.push(i); }
+    const fest = new Uint8Array(wh), alt = L.slice(), da = new Set(saat.map((i) => L[i])); for (const i of saat) fest[i] = 1; // der Saum wächst von beiden Seiten zu
+    for (let a = 0; a < saat.length; a++) { const i = saat[a]; n4(i, (j) => { if (!fest[j] && alt[j] >= 0 && da.has(alt[j])) { fest[j] = 1; L[j] = L[i]; saat.push(j); } }); } }
+  const B = new Int32Array(wh).fill(-1), gr = [], mx = new Map(), n4 = (i, f) => { const x = i % w; if (x > 0) f(i - 1); if (x < w - 1) f(i + 1); if (i >= w) f(i - w); if (i < wh - w) f(i + w); }; // kleine abgetrennte Fetzen weg
+  for (const s of px) { if (L[s] < 0 || B[s] >= 0) continue; const q = [s], c = gr.length; B[s] = c; for (let a = 0; a < q.length; a++) n4(q[a], (j) => { if (B[j] < 0 && L[j] === L[s]) { B[j] = c; q.push(j); } }); gr.push(q.length); mx.set(L[s], Math.max(mx.get(L[s]) || 0, q.length)); }
+  for (const i of px) if (L[i] >= 0 && gr[B[i]] < rest * mx.get(L[i])) L[i] = -1;
+  const w0 = Int32Array.from(P, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?
+  for (const i of px) if (L[i] >= 0) { if (i % w && L[i - 1] >= 0 && L[i - 1] !== L[i]) w0[wurzel(L[i - 1])] = wurzel(L[i]); if (i >= w && L[i - w] >= 0 && L[i - w] !== L[i]) w0[wurzel(L[i - w])] = wurzel(L[i]); }
+  return kaesten().filter((s) => s.n).map((s) => ({ ...s, haufen: wurzel(s.i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
 /** Leere Stelle auf dem Blatt a? r: Fund in mm. */
@@ -46,14 +77,18 @@ export function lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, blatt, boden = null
     return m.map((c, i) => { const q = Math.log(boden[i] / c / v), f = Math.sign(q) * Math.max(0, Math.abs(q) - 0.07); return a * Math.exp(Math.max(-0.29, Math.min(0.29, f))); }); // Helligkeit und Farbstich getrennt; kleine Unterschiede sind nur Holzmaserung
   };
 }
+/** Wie viel häufiger kommt eine Form in echten Sets vor als in den Trainingsbildern (gen.py)? Logarithmus, Mittel 0. */
+export function haeufigkeit(n) {
+  const s = (e) => n.reduce((a, v) => a + v ** e, 0), a = s(0.4), b = s(0.85), l = n.map((v) => Math.log(v / (0.5 * v ** 0.4 / a + 0.5 * v ** 0.85 / b))), m = l.reduce((x, y) => x + y, 0) / l.length; return l.map((v) => v - m);
+}
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
-  constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = kat.formen.map((k) => Math.log(k.n)); }
+  constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
   async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     const m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * FP) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * FP) / 32) * 32, w = W / 2, h = HH / 2;
-    const F = new Float32Array(w * h), K = new Float32Array(w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
+    const F = new Float32Array(w * h), K = new Float32Array(w * h), M = new Float32Array(2 * w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
     for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
     let fertig = 0; const R = (KACHEL - SCHRITT) / 4;
     for (const [tx, ty] of T) {
@@ -63,11 +98,11 @@ export class Erkenner {
       for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
         const gx = tx / 2 + x, gy = ty / 2 + y; if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
         if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + KACHEL < W) || (y >= k - R && ty + KACHEL < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
-        if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; K[g] = sig(a[k * k + y * k + x]); }
+        if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; const i = y * k + x; K[g] = sig(a[k * k + i]); M[g] = gx + 32 * a[2 * k * k + i]; M[w * h + g] = gy + 32 * a[3 * k * k + i]; }
       }
     }
     const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
-    for (const s of stuecke(F, K, w, h, z)) {
+    for (const s of stuecke(F, K, w, h, z, M)) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
@@ -82,7 +117,7 @@ export class Erkenner {
   async fuege(bild, H, liste, gain, bekannt = []) {
     const m = new Map(), aus = new Set(), dazu = [], neu = []; for (const r of liste) { if (!m.has(r.haufen)) m.set(r.haufen, []); m.get(r.haufen).push(r); }
     for (const t of m.values()) {
-      if (t.length < 2) continue; if (t.some((r) => r.rand)) for (const r of t) r.rand = true; if (t.length > 16) continue; // angeschnitten gilt für alles, was zusammenhängt
+      if (t.length < 2) continue; if (t.length < 5 && t.some((r) => r.rand)) for (const r of t) r.rand = true; if (t.length > 16) continue; // angeschnitten gilt für alles, was zusammenhängt
       const x0 = Math.min(...t.map((r) => r.x - r.w / 2)), x1 = Math.max(...t.map((r) => r.x + r.w / 2)), y0 = Math.min(...t.map((r) => r.y - r.h / 2)), y1 = Math.max(...t.map((r) => r.y + r.h / 2)); if (Math.max(x1 - x0, y1 - y0) > 200) continue;
       const g = t.reduce((a, b) => (a.mm2 > b.mm2 ? a : b)), r = { ...g, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, mm2: t.reduce((s, q) => s + q.mm2, 0), rand: t.some((q) => q.rand), stuecke: t };
       const b = bekannt.find((o) => o.ganz && gleicherOrt(o, r) !== null); if (b) { r.ganz = true; dazu.push(r); } else neu.push(r);
@@ -91,15 +126,16 @@ export class Erkenner {
     for (const r of neu) { const d = this.deute(r); if (d.gruppe < 0.3 && d.leer < 0.3 && d.vorschlaege[0].p > 0.4) { r.ganz = true; dazu.push(r); } delete r.lk; delete r.lf; delete r.sichten; }
     for (const r of dazu) { for (const q of r.stuecke) aus.add(q); r.stuecke = r.stuecke.map(({ x, y, w, h }) => ({ x, y, w, h })); } return [...liste.filter((r) => !aus.has(r)), ...dazu];
   }
-  ausschnitt(bild, Hi, r, gain, faktor = 1.2) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, AUS, AUS, AUS / q, gain), mm: q }; }
+  ausschnitt(bild, Hi, r, gain, faktor = 1.2, n = AUS) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, n, n, n / q, gain), mm: q }; }
   /** Benennt gefundene Stücke; schreibt rohe Bewertungen r.lk, r.lf hinein. drehungen 1..4 mittelt mehrere Lagen. */
   async benenne(bild, H, liste, { gain = [1, 1, 1], drehungen = 2, melde = () => {} } = {}) {
-    const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = []; for (const r of liste) for (let d = 0; d < drehungen; d++) auftr.push([r, d]);
+    const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = [], winkel = blick(bild, H), art = H[1] || H[3] || H[6] || H[7] ? 1 : 0.5; // nur ein Massstab: ohne Blatt geschätzt
+    for (const r of liste) for (let d = 0; d < drehungen; d++) auftr.push([r, d]);
     for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
     for (let i = 0; i < auftr.length; i += 8) {
-      const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length);
-      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); G[j] = r.bildchen.mm; const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
-      const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
+      const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length), S = new Float32Array(t.length * 3);
+      t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); G[j] = r.bildchen.mm; const [bx, by] = winkel(r.x, r.y); S.set(d === 0 ? [bx, by, art] : d === 1 ? [-by, bx, art] : d === 2 ? [-bx, -by, art] : [by, -bx, art], j * 3); const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
+      const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]), blick: new this.ort.Tensor('float32', S, [t.length, 3]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
       t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
     }
     return liste;
@@ -108,9 +144,9 @@ export class Erkenner {
    * Bewertungen → Vorschläge. setTeile: optional Map «form|farbe» → Anzahl eines liegenden Sets.
    * Häufige Teile und wirklich existierende Farbkombinationen werden bevorzugt.
    */
-  deute(r, { setTeile = null, haeufig = 0.5 } = {}) {
-    const nk = GRUPPE, z = new Float64Array(1002); let m = -1e9; const setF = setTeile && new Set([...setTeile.keys()].map((k) => +k.split('|')[0])), mitte = this.lg.reduce((a, b) => a + b, 0) / nk;
-    for (let i = 0; i < 1002; i++) { z[i] = r.lk[i] + (i < nk ? haeufig * (this.lg[i] - mitte) + (setF && setF.has(i) ? 3 : 0) : 0); if (z[i] > m) m = z[i]; }
+  deute(r, { setTeile = null, haeufig = 0.7 } = {}) {
+    const nk = GRUPPE, z = new Float64Array(1002); let m = -1e9; const setF = setTeile && new Set([...setTeile.keys()].map((k) => +k.split('|')[0]));
+    for (let i = 0; i < 1002; i++) { z[i] = r.lk[i] + (i < nk ? haeufig * this.lg[i] + (setF && setF.has(i) ? 3 : 0) : 0); if (z[i] > m) m = z[i]; }
     let s = 0; for (let i = 0; i < 1002; i++) { z[i] = Math.exp(z[i] - m); s += z[i]; } for (let i = 0; i < 1002; i++) z[i] /= s;
     let fm = Math.max(...r.lf), fs = 0; const pf = Array.from(r.lf, (v) => { const e = Math.exp(v - fm); fs += e; return e; }).map((v) => v / fs), fo = pf.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]).slice(0, 8);
     const top = []; for (let i = 0; i < nk; i++) top.push(i); top.sort((a, b) => z[b] - z[a]); const kom = []; let su = 0;

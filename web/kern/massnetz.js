@@ -3,7 +3,7 @@
  * Viele Schätzungen zusammen ergeben, wie viele Bildpunkte ein Millimeter hat. Gilt für Bilder etwa senkrecht von oben.
  */
 import { umkehr } from './bild.js';
-import { AUS } from './erkennung.js';
+const AUS = 112;
 export const STUFEN = 48, UNTEN = Math.log(5), STUFE = (Math.log(180) - UNTEN) / (STUFEN - 1), GROB = [2.4, 3.8, 6, 9];
 /** Darunter sind sich die Teile nicht einig, meist weil sie übereinander liegen. */
 export const MINDEST = 0.55;
@@ -19,19 +19,21 @@ export function stimmen(L) {
   for (let i = 0; i < N; i++) if (v[i] > v[b]) b = i; const u = b > 0 && b < N - 1 ? (v[b + 1] - v[b - 1]) / (2 * (2 * v[b] - v[b - 1] - v[b + 1]) || 1) : 0;
   return { massstab: Math.exp(S0 + (b + u) * DS), guete: v[b] - [...v].sort((x, y) => x - y)[N >> 1] };
 }
+/** Wie viel zählt ein Fund für die Grösse? Sichere und nicht zu kleine Stücke zählen mehr. */
+const wert = (r) => r.p ** 6 * Math.min(1, r.mm2 / 80);
 export class Massschaetzer {
   /** erk: Erkenner, netz: Sitzung des Massnetzes */
   constructor(erk, netz) { this.erk = erk; this.netz = netz; }
   /** Funde bei einem angenommenen Massstab m (Punkte je mm), mit Grössenschätzung. */
   async funde(bild, m, max = 40) {
     const H = [1 / m, 0, 0, 0, 1 / m, 0, 0, 0, 1], Hi = umkehr(H), e = Object.assign(Object.create(Object.getPrototypeOf(this.erk)), this.erk, { namen: null }), { stuecke } = await e.finde(bild, H, {});
-    const L = stuecke.filter((r) => !r.rand && Math.max(r.w, r.h) < 160).sort((a, b) => b.p - a.p).slice(0, max), n = 3 * AUS * AUS;
+    const L = stuecke.filter((r) => !r.rand && Math.max(r.w, r.h) < 160).sort((a, b) => wert(b) - wert(a)).slice(0, max), n = 3 * AUS * AUS;
     for (let i = 0; i < L.length; i += 8) {
-      const t = L.slice(i, i + 8), X = new Float32Array(t.length * n); t.forEach((r, j) => { const a = e.ausschnitt(bild, Hi, r, [1, 1, 1]); X.set(a.d, j * n); r.px = a.mm * m; });
+      const t = L.slice(i, i + 8), X = new Float32Array(t.length * n); t.forEach((r, j) => { const a = e.ausschnitt(bild, Hi, r, [1, 1, 1], 1.2, AUS); X.set(a.d, j * n); r.px = a.mm * m; });
       const o = (await this.netz.run({ bild: new e.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]) })).groesse.data;
       t.forEach((r, j) => { const z = o.subarray(j * STUFEN, (j + 1) * STUFEN), g = Math.max(...z); let s = 0; r.gp = Array.from(z, (v) => { const q = Math.exp(v - g); s += q; return q; }).map((v) => v / s); });
     }
-    return L.map((r) => ({ px: r.px, p: r.gp, g: r.p ** 6 }));
+    return L.map((r) => ({ px: r.px, p: r.gp, g: wert(r) }));
   }
   /**
    * Farbstich ohne weisses Blatt: Unter welchem Licht passen die Farben der Teile am besten zu Farben, die es wirklich gibt?

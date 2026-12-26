@@ -8,7 +8,7 @@ import { ARTEN } from '../web/kern/modelle.js';
 import { plane } from '../web/kern/bau.js';
 import { formAusEntwurf } from '../web/kern/entwurf.js';
 import { einfarbig, stuecke, verschmelze, Erkenner, lichtkarte, bestaetigt } from '../web/kern/erkennung.js';
-import { findeA4, massstab, umkehr, mal, abb, homographie, grau, unruhe } from '../web/kern/bild.js';
+import { findeA4, massstab, umkehr, mal, abb, homographie, grau, unruhe, blick } from '../web/kern/bild.js';
 import { merkmale, abgleich, wiedererkennen, schluesselbilder } from '../web/kern/video.js';
 import { Verfolger, Schau } from '../web/kern/live.js';
 const kat = new Katalog(JSON.parse(readFileSync(new URL('../web/daten/katalog.json', import.meta.url))));
@@ -36,9 +36,18 @@ test('Freier Entwurf: lose Stücke fallen weg, Unsinn wird abgelehnt', () => {
   assert.equal(f.m.size, 8 * 4 * 6 - 12); const frei = {}; for (const b of kat.bau) frei[b.i + '|' + farbe('Rot')] = 40; const p = plane(f, kat, frei); assert.equal(p.nFehlt, 0); assert.equal(p.gruppen, 1);
   assert.throws(() => formAusEntwurf({ kaesten: [] })); assert.throws(() => formAusEntwurf({ kaesten: [{ x0: 'a', zone: 'haupt' }] }));
 });
-test('Finder-Karte: berührende Teile werden getrennt', () => {
-  const w = 60, h = 30, F = new Float32Array(w * h), K = new Float32Array(w * h); for (let y = 8; y < 22; y++) for (let x = 5; x < 55; x++) { F[y * w + x] = 0.9; if (y > 10 && y < 19 && ((x > 7 && x < 27) || (x > 32 && x < 52))) K[y * w + x] = 0.9; }
-  const s = stuecke(F, K, w, h, 1.25); assert.equal(s.length, 2); nah(s[0].x1, 29, 2, 'Trennlinie');
+test('Finder-Karte: der Weg zur Mitte trennt gleichfarbige Nachbarn und verbindet verdeckte Teile', () => {
+  const w = 60, h = 40, neu = () => ({ F: new Float32Array(w * h), K: new Float32Array(w * h), M: new Float32Array(2 * w * h) }), male = (k, x0, x1, y0, y1, mx, my) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * w + x; k.F[i] = k.K[i] = 0.9; k.M[i] = mx; k.M[w * h + i] = my; } };
+  const a = neu(); male(a, 5, 25, 10, 20, 15, 15); male(a, 25, 45, 10, 20, 35, 15); assert.equal(stuecke(a.F, a.K, w, h, 1.25, a.M).length, 2); // liegen Kante an Kante
+  const b = neu(); male(b, 5, 45, 15, 23, 25, 19); male(b, 22, 28, 4, 34, 25.5, 19); assert.equal(stuecke(b.F, b.K, w, h, 1.25, b.M).length, 1); // fast gleiche Mitte: ein Teil
+  const c = neu(); male(c, 2, 18, 15, 23, 25, 19); male(c, 32, 48, 15, 23, 25, 19); male(c, 21, 29, 4, 34, 25, 30); const s = stuecke(c.F, c.K, w, h, 1.25, c.M); assert.equal(s.length, 2); assert.ok(s.some((r) => r.x0 === 2 && r.x1 === 47)); // langes Teil unter einem anderen
+});
+test('Blickwinkel aus der Lage des Bildes', () => {
+  const bild = { w: 1500, h: 2000 }, f = 0.78 * 2000, von = (cam, neig) => { // Kamera über dem Punkt cam in mm, um neig nach oben (−y) geschwenkt
+    const c = Math.cos(neig), s = Math.sin(neig), ab = (x, y) => { const X = x - cam[0], Y = y - cam[1], Z = cam[2], v = Y * c + Z * s, t = Z * c - Y * s; return [750 + (f * X) / t, 1000 + (f * v) / t]; };
+    const mm = [[0, 0], [210, 0], [210, 297], [0, 297]]; return homographie(mm.map(([x, y]) => ab(x, y)), mm); };
+  for (const [cam, n] of [[[100, 150, 500], 0], [[60, 420, 600], 0.4], [[-80, 300, 450], -0.2]]) { const b = blick(bild, von(cam, n)); for (const [x, y] of [[0, 0], [150, 40], [100, 300]]) { const [sx, sy] = b(x, y); nah(sx, (x - cam[0]) / cam[2], 0.02, 'Blick x'); nah(sy, (y - cam[1]) / cam[2], 0.02, 'Blick y'); } }
+  const o = blick(bild, [0.25, 0, 0, 0, 0.25, 0, 0, 0, 1]); nah(o(187.5, 250)[0], 0, 1e-6, 'Mitte'); nah(o(187.5 + 390, 250)[0], 0.95, 0.06, 'Rand');
 });
 test('Gleiches Teil aus zwei Bildern zählt einmal', () => {
   const r = (x, y, v) => ({ x, y, w: 16, h: 16, lk: new Float32Array([v]), lf: new Float32Array([v]), sichten: 1 }), a = verschmelze([], [[r(0, 0, 1), r(30, 0, 1)], [r(1, 1, 3), r(31, 1, 3), r(60, 0, 1)]]);

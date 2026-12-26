@@ -18,7 +18,7 @@ if __name__=='__main__':
     if 'finder' in sys.argv:
         f=Finder();f.load_state_dict(torch.load('finder.pt'));aus(f,(torch.zeros(1,3,320,320),),z+'/finder.onnx',['bild'],['karte'],None)
     if 'namen' in sys.argv:
-        n=Namen(1002,48);n.load_state_dict(torch.load('namen.pt'));aus(n,(torch.zeros(2,3,112,112),torch.ones(2)*20),z+'/namen.onnx',['bild','groesse'],['form','farbe'],{'bild':{0:'n'},'groesse':{0:'n'},'form':{0:'n'},'farbe':{0:'n'}})
+        n=Namen(1002,48);n.load_state_dict(torch.load('namen.pt'));aus(n,(torch.zeros(2,3,144,144),torch.ones(2)*20,torch.zeros(2,3)),z+'/namen.onnx',['bild','groesse','blick'],['form','farbe'],{'bild':{0:'n'},'groesse':{0:'n'},'blick':{0:'n'},'form':{0:'n'},'farbe':{0:'n'}})
     if 'mass' in sys.argv:
         from massstab import Massnetz
         n=Massnetz();n.load_state_dict(torch.load('mass.pt'));aus(n,(torch.zeros(2,3,112,112),),z+'/mass.onnx',['bild'],['groesse'],{'bild':{0:'n'},'groesse':{0:'n'}})

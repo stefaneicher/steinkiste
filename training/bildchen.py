@@ -3,9 +3,9 @@ import sys;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path
 import numpy as np,cv2,pickle,json
 from gen import L,KL,LDC
 N=pickle.load(open('data/netze.pkl','rb'));Z=72;S=3;n=Z*S;out=np.zeros((25*Z,40*Z,4),'u1')
-a,e=np.radians(-35),np.radians(48);Rz=np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]]);Rx=np.array([[1,0,0],[0,np.cos(e),-np.sin(e)],[0,np.sin(e),np.cos(e)]])
+a,e=np.radians(-35),np.radians(-48);Rz=np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]]);Rx=np.array([[1,0,0],[0,np.cos(e),-np.sin(e)],[0,np.sin(e),np.cos(e)]])
 def rend(T,c,R):
-    T=(T@R.T).astype('f4');q=T.reshape(-1,3);lo,hi=q.min(0),q.max(0);e=max((hi-lo)[:2].max(),1);W=e*1.1;px=W/n
+    T=(T@R.T*[1,-1,1]).astype('f4');q=T.reshape(-1,3);lo,hi=q.min(0),q.max(0);e=max((hi-lo)[:2].max(),1);W=e*1.1;px=W/n
     T=np.ascontiguousarray(T+np.array([W/2,W/2,0],'f4')-np.array([*(lo+hi)[:2]/2,lo[2]],'f4'))
     D=np.empty((n,n),'f4');NN=np.empty((n,n,3),'f4');I=np.empty((n,n),'i4');C=np.empty((n,n),'i2');V=np.empty((n,n),'f4')
     L.szene(T,np.ascontiguousarray(c),np.array([0,len(T)],'i4'),1,n,px,0.,0.,-.35,-.6,D,NN,I,C,V);return D,NN,I,C

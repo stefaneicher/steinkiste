@@ -1,6 +1,6 @@
 """Trainiert das Massnetz: Ausschnitt eines Teils -> Kantenlänge in mm, nur nach Aussehen. Damit geht es auch ohne A4-Blatt."""
 import sys,os;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-import torch,torch.nn as nn,torch.nn.functional as F,numpy as np,time,random,copy,timm
+import torch,torch.nn as nn,torch.nn.functional as F,numpy as np,time,random,copy,timm,cv2,threading,queue
 from netze import *
 STUFEN=48;UNTEN,OBEN=np.log(5.),np.log(180.);STUFE=(OBEN-UNTEN)/(STUFEN-1)
 class Massnetz(nn.Module):
@@ -20,26 +20,31 @@ def aug(x,mm):
     if random.random()<.3:x=x+torch.randn_like(x)*random.uniform(0,.05)
     return x.clamp_(0,1).contiguous(memory_format=torch.channels_last),mm*f
 if __name__=='__main__':
-    torch.set_num_threads(4);ZEIT=float(sys.argv[1])*60;LR=float(sys.argv[2]);torch.manual_seed(4);random.seed(4);rg=np.random.default_rng(4)
-    X=[np.load(f'data/c{w}.npy',mmap_mode='r') for w in range(4)];Y=[np.load(f'data/y{w}.npy') for w in range(4)];N=len(Y[0]);VA=1000;BL=256;B=128
+    torch.set_num_threads(4);ZEIT=float(sys.argv[1])*60;LR=float(sys.argv[2]);torch.manual_seed(4);random.seed(4)
+    X=[np.memmap(f'data/c{w}.bin','u1','r') for w in range(4)];Z=[np.load(f'data/y{w}.npz') for w in range(4)];Y=[z['Y'][:,:3] for z in Z];E=[z['E'] for z in Z];VA=1000;B=128;cv2.setNumThreads(1)
+    def lies(w,i):return cv2.resize(cv2.imdecode(np.asarray(X[w][E[w][i]:E[w][i+1]]),1),(112,112),interpolation=cv2.INTER_AREA)[...,::-1]
+    AL=np.concatenate([np.stack([np.full(len(k),w),k],1) for w,y in enumerate(Y) for k in [np.flatnonzero(y[:,0]<=1000)] for k in [k[k>=VA]]]);Q=queue.Queue(8)
+    def fuelle():
+        g=np.random.default_rng()
+        while True:
+            for j in np.split(g.permutation(len(AL))[:len(AL)//B*B],len(AL)//B):Q.put((np.stack([lies(w,i) for w,i in AL[j]]),np.array([Y[w][i,2] for w,i in AL[j]],'f4')))
+    [threading.Thread(target=fuelle,daemon=True).start() for _ in range(2)]
     m=Massnetz().to(memory_format=torch.channels_last);m.b.load_state_dict({a[2:]:b for a,b in torch.load('namen.pt').items() if a.startswith('b.')});ema=copy.deepcopy(m).eval();o=torch.optim.AdamW(m.parameters(),LR,weight_decay=.03);t0=time.time();s=0;ls=0
     def pruefe():
         torch.manual_seed(9);e=[]
         with torch.no_grad():
             for w in range(4):
-                y=torch.from_numpy(Y[w][:VA]);k=y[:,0]<1000;x,g=bild(X[w][:VA])[k],y[k,2];p=torch.cat([ema(q.contiguous(memory_format=torch.channels_last)).softmax(1) for q in x.split(200)]);e.append(((p*torch.arange(STUFEN)).sum(1)*STUFE+UNTEN-torch.log(g)).abs())
+                y=torch.from_numpy(Y[w][:VA]);k=y[:,0]<1000;x,g=bild(np.stack([lies(w,i) for i in range(VA)]))[k],y[k,2];p=torch.cat([ema(q.contiguous(memory_format=torch.channels_last)).softmax(1) for q in x.split(200)]);e.append(((p*torch.arange(STUFEN)).sum(1)*STUFE+UNTEN-torch.log(g)).abs())
         e=torch.cat(e);return f'Fehler Mitte {100*(e.median().exp()-1):.1f} %, drei Viertel unter {100*(e.quantile(.75).exp()-1):.1f} %'
     while (z:=(time.time()-t0)/ZEIT)<1:
-        bl=[(rg.integers(4),rg.integers((N-VA)//BL)*BL+VA) for _ in range(8)];xb=np.concatenate([X[w][i:i+BL] for w,i in bl]);yb=np.concatenate([Y[w][i:i+BL] for w,i in bl]);k=np.where(yb[:,0]<=1000)[0];rg.shuffle(k)
-        for j in range(0,len(k)-B+1,B):
-            z=min(1,(time.time()-t0)/ZEIT);lr=LR*min(1,s/80)*(.5+.5*np.cos(np.pi*z))+1e-6
-            for g in o.param_groups:g['lr']=lr
-            ix=k[j:j+B];x,g=aug(bild(xb[ix]),torch.from_numpy(yb[ix,2]));l=-(ziel(g)*m(x).log_softmax(1)).sum(1).mean();o.zero_grad();l.backward();torch.nn.utils.clip_grad_norm_(m.parameters(),5.);o.step();s+=1;ls+=l.item()
-            with torch.no_grad():
-                d=min(.998,(1+s)/(10+s))
-                for a,b in zip(ema.state_dict().values(),m.state_dict().values()):
-                    if a.dtype.is_floating_point:a.lerp_(b,1-d)
-                    else:a.copy_(b)
-            if s%100==0:print(s,round(ls/100,3),round(time.time()-t0),flush=True);ls=0
-            if s%600==0:print('PRÜFUNG',pruefe(),flush=True);torch.save(ema.state_dict(),'mass.pt')
+        z=min(1,(time.time()-t0)/ZEIT);lr=LR*min(1,s/80)*(.5+.5*np.cos(np.pi*z))+1e-6
+        for g in o.param_groups:g['lr']=lr
+        xb,yb=Q.get();x,g=aug(bild(xb),torch.from_numpy(yb));l=-(ziel(g)*m(x).log_softmax(1)).sum(1).mean();o.zero_grad();l.backward();torch.nn.utils.clip_grad_norm_(m.parameters(),5.);o.step();s+=1;ls+=l.item()
+        with torch.no_grad():
+            d=min(.998,(1+s)/(10+s))
+            for a,b in zip(ema.state_dict().values(),m.state_dict().values()):
+                if a.dtype.is_floating_point:a.lerp_(b,1-d)
+                else:a.copy_(b)
+        if s%100==0:print(s,round(ls/100,3),round(time.time()-t0),flush=True);ls=0
+        if s%600==0:print('PRÜFUNG',pruefe(),flush=True);torch.save(ema.state_dict(),'mass.pt')
     print('PRÜFUNG',s,pruefe(),flush=True);torch.save(ema.state_dict(),'mass.pt')

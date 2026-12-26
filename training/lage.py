@@ -25,3 +25,10 @@ def poses(T):
         except Exception:continue
         out.append((F,ar/d**2))
     out.sort(key=lambda t:-t[1]);out=out[:6] or [(np.eye(3)[[0,2,1]]*[[1],[-1],[1]],1.)];s=sum(w for _,w in out);out=[(F,w/s) for F,w in out if w/s>.03];s=sum(w for _,w in out);return[(F,w/s) for F,w in out]
+def schnell(T,r):
+    """Eine zufällige, plausible Lage für zusammengesetzte Dinge: grosse Hüllflächen nahe am Schwerpunkt liegen eher unten."""
+    P=T.reshape(-1,3);P=P[r.integers(len(P),size=3000)] if len(P)>3000 else P;P=P[np.unique(np.concatenate([(P@D_.T).argmax(0),r.integers(len(P),size=300)]))].astype('f8')
+    try:h=ConvexHull(P)
+    except Exception:return np.eye(3)
+    q=P[h.simplices];a=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;n=h.equations[:,:3];d=-(n@P[h.vertices].mean(0)+h.equations[:,3]);_,g=np.unique(n.round(1),axis=0,return_inverse=True);g=g.ravel();w=np.bincount(g,a)[g]*a/np.maximum(d,1)**3;return frame(-n[r.choice(len(w),p=w/w.sum())])
+D_=np.random.default_rng(0).normal(size=(160,3))

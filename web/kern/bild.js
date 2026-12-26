@@ -140,6 +140,15 @@ export function kameraFehler(ecken, w, h) {
   }
   return best;
 }
+/**
+ * Blickwinkel: Wie weit verschiebt sich ein Punkt je mm Höhe auf dem Boden, vom Bild aus gesehen? H: Bild → mm.
+ * Gibt eine Funktion (x, y in mm) → [sx, sy] zurück; 0 = senkrecht von oben.
+ */
+export function blick(bild, H, f = 0.78) {
+  const G = umkehr(H), F = f * Math.max(bild.w, bild.h), [a, b, t] = [0, 1, 2].map((i) => [(G[i] - (bild.w / 2) * G[6 + i]) / F, (G[3 + i] - (bild.h / 2) * G[6 + i]) / F, G[6 + i]]), l = (Math.hypot(...a) + Math.hypot(...b)) / 2;
+  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], pr = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], X = -pr(a, t) / (l * l), Y = -pr(b, t) / (l * l), Z = Math.abs(pr(c, t)) / (l * l * l); // Ort und Höhe der Kamera in mm
+  return (x, y) => { const u = [(x - X) / Z, (y - Y) / Z], m = Math.hypot(...u), k = m > 0.95 ? 0.95 / m : 1; return Number.isFinite(m) ? [u[0] * k, u[1] * k] : [0, 0]; };
+}
 /** Blattkanten in voller Auflösung nachmessen. */
 export function verfeinere(b, ecken, w, halt = [], papier = [255, 255, 255]) {
   const W3 = papier.map((v) => Math.max(...papier) / Math.max(v, 1));
