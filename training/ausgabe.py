@@ -16,7 +16,7 @@ def aus(m,ein,p,i,o,dyn):
 if __name__=='__main__':
     z=sys.argv[1];os.makedirs(z,exist_ok=True)
     if 'finder' in sys.argv:
-        f=Finder();f.load_state_dict(torch.load('finder.pt'));aus(f,(torch.zeros(1,3,320,320),),z+'/finder.onnx',['bild'],['karte'],None)
+        f=Finder();f.load_state_dict(torch.load('finder.pt'));aus(f,(torch.zeros(1,3,320,320),),z+'/finder.onnx',['bild'],['karte'],{'bild':{2:'h',3:'w'},'karte':{2:'h2',3:'w2'}})
     if 'namen' in sys.argv:
         n=Namen(1002,48);n.load_state_dict(torch.load('namen.pt'));aus(n,(torch.zeros(2,3,144,144),torch.ones(2)*20,torch.zeros(2,3)),z+'/namen.onnx',['bild','groesse','blick'],['form','farbe'],{'bild':{0:'n'},'groesse':{0:'n'},'blick':{0:'n'},'form':{0:'n'},'farbe':{0:'n'}})
     if 'mass' in sys.argv:

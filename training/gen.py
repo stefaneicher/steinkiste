@@ -35,7 +35,7 @@ class G:
         s.r=np.random.default_rng(seed);s.P=lade();s.roh=[(p[0][2],p[0][1]) for p in s.P];s.W,s.T=(W,T) if W is not None else texturen();s.px=px;s.n=n;s.extra=list(extra)
         n_=np.array([k['n'] for k in KL],float);s.q=.5*n_**.4/(n_**.4).sum()+.5*n_**.85/(n_**.85).sum()   # häufige Teile öfter, seltene nie ganz selten
         s.blick=s.kamera=None;s.merk={}  # für Prüfungen: gleiche Szene aus festem Blickwinkel, mit eigenem Kamerazufall
-        s.sperre=[];s.haufen=.42;s.anteil=(.035,.09);s.sorte=None;s.schwer=schwer;s.male=True;p=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/daten/teile.webp');s.bilder=cv2.imread(p,-1) if os.path.exists(p) else None
+        s.sperre=[];s.haufen=.42;s.kiste=.1;s.anteil=(.035,.09);s.sorte=None;s.schwer=schwer;s.male=True;p=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/daten/teile.webp');s.bilder=cv2.imread(p,-1) if os.path.exists(p) else None
     def boden(s):
         r=s.r;n=s.n;u=r.random()
         if s.extra and u<.12:t=s.extra[r.integers(len(s.extra))]
@@ -52,7 +52,7 @@ class G:
         return o
     def farbe(s,k=None):
         r=s.r
-        if s.sorte is not None and r.random()<.85:return int(s.sorte[r.integers(len(s.sorte))])
+        if s.sorte is not None and r.random()<.85:return int(s.sorte[min(int(r.exponential(len(s.sorte)*.45)),len(s.sorte)-1)])   # eine Farbe überwiegt
         if s.schwer and r.random()<.1:return int(s.naeh[r.integers(6)])   # fast wie der Boden
         if k is not None and r.random()<.75:
             fa=KL[k]['farben'];p=np.array([m**.5 if cc in FI else 0 for cc,m in fa])
@@ -71,17 +71,18 @@ class G:
         r=s.r;n=s.n;mm=n*s.px;tri=[];tc=[];off=[0];info=[];inst=[];far=[];kreise=list(s.sperre);ziel=r.uniform(.1,.55) if dicht is None else dicht;fl=0;v=0
         sicht=min(abs(r.normal(0,.38)),.95);w=r.uniform(0,6.283);sx,sy=s.blick if s.blick is not None else (sicht*np.cos(w),sicht*np.sin(w))
         eng=r.uniform(.72,1.05);B=s.boden();stoer_=stoer.male(B,r,s.px,s.T,s.bilder) if s.schwer and s.male and r.random()<.75 else np.zeros((n,n),bool);bm=B.mean((0,1));s.naeh=np.argsort(np.abs(RGB-bm).sum(1)+9*TR)[:6];anleg=s.schwer and r.random()<.4;huellen=[]
-        haufen=s.schwer and r.random()<s.haufen;s.sorte=None
-        if s.schwer and r.random()<(.45 if haufen else .06):f0=RGB[r.integers(len(FB))];s.sorte=np.argsort(np.abs(RGB-f0).sum(1)+.5*TR)[:r.choice([1,2,4,7])]   # nach Farbe sortiert
-        if haufen:g=int(mm);H=np.zeros((g,g),'f4');mx,my=r.uniform(.2,.8,2)*mm;br=r.uniform(30,150);lagen=r.choice([.5,1.,1.8,3.]);ziel=min(br*br*3.1,mm*mm)*lagen/(mm*mm)
-        while fl<ziel*mm*mm and v<(420 if haufen else 160):
+        kiste=s.schwer and r.random()<s.kiste;haufen=kiste or s.schwer and r.random()<s.haufen;s.sorte=None   # Kiste: ganz voll, mehrere Lagen tief
+        if s.schwer and r.random()<(.7 if kiste else .45 if haufen else .06):f0=RGB[r.integers(len(FB))];s.sorte=np.argsort(np.abs(RGB-f0).sum(1)+1.5*TR)[:r.choice([1,2,4,7,12])]   # nach Farbe sortiert
+        if haufen:g=int(mm);H=np.zeros((g,g),'f4');mx,my=r.uniform(.2,.8,2)*mm;br=r.uniform(30,150);lagen=r.choice([.5,1.,1.8,3.]);ziel=min(br*br*3.1,mm*mm)*lagen/(mm*mm);kipp=r.uniform(.08,.3)
+        if kiste:ziel=r.uniform(1.6,3.2)
+        while fl<ziel*mm*mm and v<(900 if kiste else 420 if haufen else 160):
             v+=1;T,c,fs,ls,k,col=s.ding();a=r.uniform(0,6.283);R=modelle.dreh(a)
-            if haufen and r.random()<.75:R=R@modelle.dreh(r.normal(0,.16),0)@modelle.dreh(r.normal(0,.16),1)
+            if haufen and r.random()<.75:R=R@modelle.dreh(r.normal(0,kipp),0)@modelle.dreh(r.normal(0,kipp),1)
             T=(T@R.T).astype('f4');q=T.reshape(-1,3);lo,hi=q.min(0),q.max(0);e=hi-lo;m0=(lo+hi)[:2]/2
-            if max(e[:2])>mm*.75:continue
+            if max(e[:2])>mm*.75 or kiste and e[0]*e[1]>1800 and r.random()<.8:continue
             rad=np.hypot(*(q[:,:2]-m0).T).max();z=0.
             if haufen:
-                x,y=(np.array([mx,my])+r.normal(0,br*.62,2)) if r.random()<.93 else r.uniform(0,mm,2);T=np.ascontiguousarray(T+np.array([x-m0[0],y-m0[1],-lo[2]],'f4'));O_=np.full((g,g),-1e9,'f4');U_=O_.copy();c=np.ascontiguousarray(c);L.hoehe(T,c,len(T),g,1.,O_);L.hoehe(np.ascontiguousarray(T*np.array([1,1,-1],'f4')),c,len(T),g,1.,U_);m=O_>-1e8
+                x,y=(np.array([mx,my])+r.normal(0,br*.62,2)) if not kiste and r.random()<.93 else r.uniform(-.04,1.04,2)*mm;T=np.ascontiguousarray(T+np.array([x-m0[0],y-m0[1],-lo[2]],'f4'));O_=np.full((g,g),-1e9,'f4');U_=O_.copy();c=np.ascontiguousarray(c);L.hoehe(T,c,len(T),g,1.,O_);L.hoehe(np.ascontiguousarray(T*np.array([1,1,-1],'f4')),c,len(T),g,1.,U_);m=O_>-1e8
                 if m.sum()<4:continue
                 d=np.sort(H[m]+U_[m]);z=max(float(d[int((len(d)-1)*r.uniform(.9,1.))]),0.)
                 if z>85:continue
@@ -113,7 +114,7 @@ class G:
         if s.schwer:s.aufkleber(A,I,NN,D,len(tri))
         A[~fg]=B[~fg];A=np.clip(A,0,1)**2.2
         l=np.array([lx,ly,1])/np.sqrt(lt*lt+1);nl=np.maximum(NN@l.astype('f4'),0);VS=cv2.GaussianBlur(VS,(0,0),r.uniform(.6,2.5 if hart else 7))
-        amb=r.uniform(.08,.3) if hart else r.uniform(.2,.85);h=np.array([-sx,-sy,1]);h/=np.linalg.norm(h);h=h+l;h/=np.linalg.norm(h);sp=np.maximum(NN@h.astype('f4'),0)**r.uniform(15,60)*r.uniform(0,.5)*fg*VS
+        amb=r.uniform(.08,.3) if hart else r.uniform(.4 if kiste else .2,.85);h=np.array([-sx,-sy,1]);h/=np.linalg.norm(h);h=h+l;h/=np.linalg.norm(h);sp=np.maximum(NN@h.astype('f4'),0)**r.uniform(15,60)*r.uniform(0,.5)*fg*VS
         ao=1-.35*cv2.GaussianBlur(fg.astype('f4'),(0,0),3/s.px)*(~fg)
         if s.schwer:  # Raumlicht: tiefe Hohlräume sind dunkel, flache kaum; helle Teile werfen Licht zurück
             HI=np.empty((N,N),'f4');L.himmel(D,N,s.px,HI);HI=(cv2.GaussianBlur(HI,(0,0),.8)**r.uniform(.8,1.5))[...,None];rho=A*.85;HI=HI/(1-rho*(1-HI))
