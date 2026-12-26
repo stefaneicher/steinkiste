@@ -31,6 +31,7 @@ class G:
     def __init__(s,seed,W=None,T=None,px=.25,n=800,extra=(),schwer=True):
         s.r=np.random.default_rng(seed);s.P=lade();s.W,s.T=(W,T) if W is not None else texturen();s.px=px;s.n=n;s.extra=list(extra)
         q=np.array([k['n'] for k in KL],float)**.35;s.q=q/q.sum()
+        s.blick=s.kamera=None;s.merk={}  # für Prüfungen: gleiche Szene aus festem Blickwinkel, mit eigenem Kamerazufall
         s.sperre=[];s.schwer=schwer;s.male=True;p=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../web/daten/teile.webp');s.bilder=cv2.imread(p,-1) if os.path.exists(p) else None
     def boden(s):
         r=s.r;n=s.n;u=r.random()
@@ -48,7 +49,7 @@ class G:
         return o
     def szene(s,dicht=None):
         r=s.r;n=s.n;mm=n*s.px;tri=[];tc=[];off=[0];info=[];inst=[];far=[];kreise=list(s.sperre);ziel=r.uniform(.1,.55) if dicht is None else dicht;fl=0;v=0
-        sicht=min(abs(r.normal(0,.38)),.95);w=r.uniform(0,6.283);sx,sy=sicht*np.cos(w),sicht*np.sin(w)
+        sicht=min(abs(r.normal(0,.38)),.95);w=r.uniform(0,6.283);sx,sy=s.blick if s.blick is not None else (sicht*np.cos(w),sicht*np.sin(w))
         eng=r.uniform(.72,1.05);B=s.boden();stoer_=stoer.male(B,r,s.px,s.T,s.bilder) if s.schwer and s.male and r.random()<.75 else np.zeros((n,n),bool);bm=B.mean((0,1));naeh=np.argsort(np.abs(RGB-bm).sum(1)+9*TR)[:6];anleg=s.schwer and r.random()<.4;huellen=[]
         while fl<ziel*mm*mm and v<160:
             v+=1;k=int(r.choice(len(KL),p=s.q));V=s.P[k];ps,c=V[0 if len(V)==1 or r.random()<.7 else 1]
@@ -79,7 +80,7 @@ class G:
                     inst.append(len(info)-1);far.append(int(r.integers(len(FB))));info[-1]=(len(KL),col);top+=float(h2[2]-l2[2])*r.integers(0,2)
         if not tri:return None
         N=n;D=np.empty((N,N),'f4');NN=np.empty((N,N,3),'f4');I=np.empty((N,N),'i4');C=np.empty((N,N),'i2');VS=np.empty((N,N),'f4')
-        hart=s.schwer and r.random()<.3;la=r.uniform(0,6.283);lt=r.uniform(.2,1.9);lx,ly=lt*np.cos(la),lt*np.sin(la)
+        hart=s.schwer and r.random()<.3;la=r.uniform(0,6.283);lt=r.uniform(.2,1.9);lx,ly=lt*np.cos(la),lt*np.sin(la);s.merk=dict(neigung=float(np.hypot(sx,sy)),licht=float(lt),hart=bool(hart),nah=bool(anleg),mensch=False,schleier=False,wackel=False)
         L.szene(np.concatenate(tri),np.concatenate(tc),np.array(off,'i4'),len(tri),N,s.px,sx,sy,lx,ly,D,NN,I,C,VS)
         fg=I>=0;s.stoer=stoer_&~fg;cols=np.array(far);A=np.empty((N,N,3),'f4');J=RGB*r.uniform(.94,1.06,(len(RGB),3));A[fg]=J[cols[I[fg]]]
         for c in np.unique(C[fg]):
@@ -93,20 +94,21 @@ class G:
         if tr.any():
             bo=(B**2.2)*((amb+(1-amb)*np.maximum(VS,.6)))[...,None];O[tr]=.45*O[tr]+.55*bo[tr]*(.4+.6*J[cols[I[tr]]])+sp[tr][:,None]*.3
         if s.schwer and r.random()<.2:  # Schatten einer Person oder eines Möbels
-            k=stoer.flaeche(r,N,s.px,r.uniform(60,300));O*=1-r.uniform(.2,.65)*cv2.GaussianBlur(k,(0,0),r.uniform(1,30))[...,None]
+            k=stoer.flaeche(r,N,s.px,r.uniform(60,300));s.merk['mensch']=True;O*=1-r.uniform(.2,.65)*cv2.GaussianBlur(k,(0,0),r.uniform(1,30))[...,None]
         if hart:  # Lampe: heller Fleck, warmes Licht, Schleier über dunklen Teilen
             yy,xx=np.mgrid[:N,:N].astype('f4')/N;x,y=r.uniform(-.5,1.5,2);O*=(r.uniform(.5,.9)+r.uniform(.3,1.1)*np.exp(-((xx-x)**2+(yy-y)**2)/r.uniform(.3,1.5)))[...,None]
-        if s.schwer and r.random()<.35:v=r.uniform(.01,.13);O=O*(1-v)+v*np.array([1,.95,.85],'f4')*fg[...,None]+v*.5*(~fg)[...,None]*O
+        if s.schwer and r.random()<.35:s.merk['schleier']=True;v=r.uniform(.01,.13);O=O*(1-v)+v*np.array([1,.95,.85],'f4')*fg[...,None]+v*.5*(~fg)[...,None]*O
         # Kamera: Licht, Weissabgleich, Unschärfe, Rauschen, JPEG
+        if s.kamera is not None:r=s.kamera
         g=1+r.uniform(-.35,.35)*np.linspace(-1,1,N)[None,:,None]+r.uniform(-.35,.35)*np.linspace(-1,1,N)[:,None,None]
-        O=O*g.astype('f4')*r.uniform(.65,1.35)*np.array([r.uniform(.9,1.15),1,r.uniform(.75,1.1)],'f4');O=np.clip(O,0,1.3);O=np.minimum(O,1)**(1/2.2)
+        O=O*g.astype('f4')*r.uniform(.65,1.35)*np.array([r.uniform(.9,1.15),1,r.uniform(.75,1.1)],'f4');O=np.clip(O,0,1.3);O=np.minimum(O,1)**(1/2.2);s.merk['hell']=float(O.mean())
         if r.random()<.6:O=np.clip((O-.5)*r.uniform(.85,1.3)+.5,0,1)
-        dichte=r.uniform(1.3,4.);k=dichte*s.px
+        dichte=r.uniform(1.3,4.);s.merk['dichte']=dichte;k=dichte*s.px
         if k<1:O=cv2.resize(O,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)
         if r.random()<.5:O=cv2.GaussianBlur(O,(0,0),r.uniform(.3,1.1))
         if r.random()<.3:u=cv2.GaussianBlur(O,(0,0),1.2);O=np.clip(O+(O-u)*r.uniform(.3,1.5),0,1)
         if s.schwer and r.random()<.12:  # verwackelt
-            l=int(r.integers(3,8));K=cv2.warpAffine(np.repeat((np.arange(l)==l//2)[None].astype('f4'),l,0),cv2.getRotationMatrix2D((l//2,l//2),r.uniform(0,180),1),(l,l));O=cv2.filter2D(O,-1,K/K.sum())
+            s.merk['wackel']=True;l=int(r.integers(3,8));K=cv2.warpAffine(np.repeat((np.arange(l)==l//2)[None].astype('f4'),l,0),cv2.getRotationMatrix2D((l//2,l//2),r.uniform(0,180),1),(l,l));O=cv2.filter2D(O,-1,K/K.sum())
         O=np.clip(O*255+r.normal(0,r.uniform(0,6),O.shape),0,255).astype('u1')
         if r.random()<.7:O=cv2.imdecode(cv2.imencode('.jpg',O[...,::-1],[1,int(r.integers(45,95))])[1],1)[...,::-1]
         O=cv2.resize(O,(N,N),interpolation=cv2.INTER_LINEAR)

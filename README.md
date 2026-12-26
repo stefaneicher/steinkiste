@@ -39,7 +39,8 @@ Auf künstlichen Testfotos findet die App 92 % der Teile, und bei 80 % davon sti
 | `web/netze/` | Die zwei trainierten Netze: Finder (wo liegt ein Teil?) und Namensgeber (welches?) |
 | `android/` | Hülle für Android: Kamera, Spracheingabe, Speichern |
 | `web/konzept/` | Das Konzept als Webseite, mit allen Messwerten |
-| `training/` | Alles, um die Netze neu zu trainieren. In `messung/` liegen die Skripte zu den Zahlen im Konzept |
+| `web/genau/` | Die [Seite zur Genauigkeit](https://stefaneicher.github.io/steinkiste/genau/): alle 1000 Teile mit Trefferquote, Prüfbildern, 3D-Ansicht und Testvideo |
+| `training/` | Alles, um die Netze neu zu trainieren. In `messung/` liegen die Skripte zu den Zahlen im Konzept, in `genau/` die zur Seite über die Genauigkeit |
 | `test/` | Prüfungen, `npm test` |
 
 Der **Bauplaner** füllt eine Form Lage um Lage mit Steinen aus dem Bestand, prüft, ob alles zusammenhält und steht, und bessert schwache Stellen nach. Es gibt 18 Vorlagen in stufenloser Grösse.

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steinkiste, Genauigkeit je Teil</title>
+<meta name="description" content="Wie gut Steinkiste jedes der 1000 Teile erkennt, mit Prüfbildern, 3D-Ansicht und Testvideo.">
+<meta name="theme-color" content="#ffcf1a">
+<link rel="icon" href="../symbol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../konzept/konzept.css">
+<link rel="stylesheet" href="genau.css">
+</head>
+<body>
+<header class="kopf"><a class="marke" href="../konzept/index.html"><svg viewBox="0 0 34 26" width="34" height="26" aria-hidden="true"><path d="M2 9h30v15H2z" fill="#c81d13"/><path d="M6 4h8v5H6zM20 4h8v5h-8z" fill="#c81d13"/></svg>Steinkiste</a>
+<nav aria-label="Abschnitte"><a href="#weg">Weg zu 99 %</a><a href="#teile">Teile</a><a href="#fotos">Fotos</a><a href="#lernen">Lernen</a><a href="#film">Video</a></nav></header>
+<main>
+<section class="held" id="oben"><div>
+<h1>Das Ziel: 99 von 100 Steinen richtig erkannt</h1>
+<p>Hier steht für jedes der 1000 Teile, wie gut die App es heute erkennt. Du siehst die Bilder dazu und was sie geantwortet hat, auch wenn es falsch war.</p>
+<p class="fein" id="stand"></p></div>
+<div class="messer" id="messer"></div></section>
+
+<section id="weg"><h2>Wie kommen wir auf 99 %?</h2>
+<div id="weg-text"></div>
+<figure class="kurve"><h3>Je mehr sie nachfragt, desto genauer wird sie</h3><div id="kurve"></div><figcaption id="kurve-text"></figcaption></figure>
+<h3 class="abstand">Welche Umstände kosten am meisten?</h3>
+<p>Jedes künstliche Bild hat eigenes Licht und einen eigenen Blickwinkel. Hier ist gezählt, wie oft die Form auf Anhieb stimmt. Licht und Winkel machen wenige Prozentpunkte aus. Mehr kosten verwackelte oder unscharfe Bilder und Teile, die dicht beieinander liegen. Die grosse Lücke bis 99 % kommt aber nicht von den Umständen.</p>
+<div class="umstand" id="umstand"></div>
+<h3 class="abstand">Was ich dafür vorhabe</h3>
+<ol class="folge" id="schritte"></ol></section>
+
+<section id="teile" class="hell"><h2>Alle 1000 Teile, die sie kennt</h2>
+<p>Tipp auf ein Teil. Du siehst es in 3D, dazu Prüfbilder und die Antworten der App. Die Zahl sagt, wie oft die Form auf Anhieb stimmt.</p>
+<form class="filter" role="search" onsubmit="return false"><label>Suchen<input type="search" id="f-text" placeholder="z. B. 2x4 oder 3001" autocomplete="off"></label>
+<label>Art<select id="f-art"><option value="">Alle Arten</option></select></label>
+<label>Reihenfolge<select id="f-folge"><option value="n">Häufigste zuerst</option><option value="schlecht">Schwächste zuerst</option><option value="gut">Beste zuerst</option></select></label></form>
+<div class="wahl" id="f-sicht" role="group" aria-label="Darstellung"><button type="button" aria-pressed="true" data-s="bild">Mit Bildern</button><button type="button" aria-pressed="false" data-s="index">Als Index</button></div>
+<p class="fein" id="f-zahl" aria-live="polite"></p>
+<ul class="gitter" id="gitter"></ul><button type="button" class="leer mehr" id="mehr">Mehr zeigen</button>
+<div id="index" hidden><p class="spruenge" id="i-sprung"></p><div id="i-listen"></div></div>
+<h3 class="abstand">Die 48 Farben</h3><p>So oft stimmt die Farbe, gezählt über alle Prüfbilder.</p><ul class="farben" id="farben"></ul>
+<h3 class="abstand">Was sie nicht kennt</h3><ul id="fremd"></ul></section>
+
+<section id="fotos"><h2>Künstliche Testfotos</h2>
+<p>Diese Fotos hat der Computer gezeichnet, darum ist die Lösung bekannt. Die App hat sie beim Lernen nie gesehen. Tipp auf ein Teil, um Antwort und Lösung zu vergleichen.</p>
+<div class="wahl" id="foto-wahl" role="group" aria-label="Testfoto wählen"></div>
+<div class="wahl zeichen" id="foto-art" role="group" aria-label="Was zeigen?"></div>
+<div class="buehne"><div class="bild" id="foto"></div><aside id="foto-info" aria-live="polite"></aside></div></section>
+
+<section id="lernen" class="hell"><h2>So lernt der Finder</h2>
+<p>Sechs echte Trainingsbilder. Der Finder bekommt das Bild und soll sagen, wo ein Teil liegt. Die Lösung liefert der Computer mit, weil er die Szene selbst gezeichnet hat.</p>
+<div class="wahl" id="lern-wahl" role="group" aria-label="Ansicht"><button type="button" aria-pressed="true" data-a="bild">Bild</button><button type="button" aria-pressed="false" data-a="wahr">Richtige Lösung</button><button type="button" aria-pressed="false" data-a="sagt">Antwort des Finders</button></div>
+<div class="lern" id="lern"></div><p class="fein" id="lern-text" aria-live="polite"></p></section>
+
+<section id="film"><h2>Erkennung im Video</h2>
+<p id="film-text"></p>
+<div class="film"><video id="v" playsinline muted loop controls preload="metadata" poster="film.webp"><source src="film.mp4" type="video/mp4"><source src="film.webm" type="video/webm"></video><canvas id="v-c" aria-hidden="true"></canvas></div>
+<p class="zaehler" id="v-z"></p>
+<div class="legende-film"><span><i class="r1"></i>Form und Farbe richtig</span><span><i class="r2"></i>eines davon falsch</span><span><i class="r3"></i>beides falsch oder kein Stein</span></div></section>
+
+<section id="messung" class="hell"><h2>Wie gemessen wird</h2><div id="messung-text"></div></section>
+</main>
+<footer><p><a href="../index.html">App</a> <a href="../konzept/index.html">Konzept</a> <a href="https://github.com/stefaneicher/steinkiste/tree/main/training">Quelltext des Trainings</a></p>
+<p>Steinkiste ist ein privates Projekt und gehört nicht zur LEGO Gruppe, die es weder unterstützt noch autorisiert. LEGO® ist eine Marke der LEGO Gruppe. Teileformen und 3D-Ansichten: <a href="https://www.ldraw.org">LDraw.org</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, bearbeitet. Teile- und Setdaten: <a href="https://rebrickable.com">Rebrickable.com</a>. Bodenbilder: ambientCG, CC0.</p></footer>
+<dialog id="dlg" aria-labelledby="d-name"><div class="d-kopf"><h2 id="d-name"></h2><button type="button" id="d-zu" aria-label="Schliessen">×</button></div>
+<div class="d-in"><div class="d-3d"><canvas id="d-c" tabindex="0" aria-label="3D-Ansicht. Ziehen dreht, Pfeiltasten auch."></canvas><p class="fein" id="d-hinweis"></p><div class="wahl" id="d-lage" role="group" aria-label="Lage"></div></div>
+<div class="d-rechts"><dl id="d-werte"></dl><div id="d-falsch"></div></div></div>
+<div id="d-bsp"></div></dialog>
+<script type="module" src="genau.js"></script>
+</body>
+</html>
