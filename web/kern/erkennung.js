@@ -3,7 +3,7 @@
  * Die ONNX-Laufzeit wird hineingereicht, damit derselbe Kern im Browser, in der App und in Tests läuft.
  */
 import { abb, umkehr, entzerre, bereich, dichte, blick } from './bild.js';
-export const FP = 1.6, KACHEL = 320, SCHRITT = 256, AUS = 144, GRUPPE = 1000, LEER = 1001;
+export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001;
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 /** Weiche Karte: Gauss-Filter in x und y */
@@ -13,12 +13,22 @@ function weich(V, w, h, s) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = T[y * w + x]; if (v) for (let j = Math.max(-R, -y); j <= R && y + j < h; j++) G[(y + j) * w + x] += kn[j + R] * v; }
   return G;
 }
+const deckung = (a, b) => { const x = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), y = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return x > 0 && y > 0 ? (x * y) / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - x * y) : 0; };
+/** Rahmen je Stück, wie ihn das Netz schätzt: Mittel der mittleren Hälfte aller Punkte. */
+function schaetzung(N, px, L, M, S, w, h) {
+  const wh = w * h, je = new Map(N.map((s) => [s.i, []])), o = new Map(); for (const i of px) if (L[i] >= 0) je.get(L[i])?.push(i);
+  for (const [i, p] of je) {
+    if (p.length < 4) continue; const mitte = (f) => { const l = Float64Array.from(p, f).sort(), a = l.length >> 2, b = l.length - a; let q = 0; for (let k = a; k < b; k++) q += l[k]; return q / (b - a); };
+    o.set(i, [mitte((k) => M[k] - S[k] / 2 + 0.5), mitte((k) => M[wh + k] - S[wh + k] / 2 + 0.5), mitte((k) => M[k] + S[k] / 2 - 0.5), mitte((k) => M[wh + k] + S[wh + k] / 2 - 0.5)]);
+  }
+  return o;
+}
 /**
  * Karte → einzelne Teile. F: Teil oder Boden, K: Teil ohne Naht, M: geschätzte Mitte des Teils (x, dann y, in Kartenpunkten).
  * Jeder Punkt stimmt für die Mitte seines Teils; wo viele Stimmen liegen, ist ein Teil. Das trennt gleichfarbige Nachbarn und hält Teile
  * zusammen, über denen ein anderes liegt. Die Werte sind an künstlichen Szenen abgestimmt (training/finder.py).
  */
-export function stuecke(F, K, w, h, mmProPixel, M, { min = 1.5, r0 = 1.5, rf = 0.17, t0 = 3, tf = 0.4, schwelle = 0.3, rest = 0.25, rk = 0.03, e0 = 1, ef = 0.08, ff = 0.35, kern = 0.55, kmin = 5, halb = 0.7 } = {}) {
+export function stuecke(F, K, w, h, mmProPixel, M, S = null, { min = 1.5, r0 = 1.5, rf = 0.17, t0 = 3, tf = 0.4, schwelle = 0.3, rest = 0.25, rk = 0.03, e0 = 1, ef = 0.08, ff = 0.35, kern = 0.55, kmin = 5, halb = 0.7, mix = 0.5, gleich = 0.5 } = {}) {
   const wh = w * h, V = new Float32Array(wh), px = [];
   for (let i = 0; i < wh; i++) if (F[i] > schwelle) {
     px.push(i); const x = M[i], y = M[wh + i], a = Math.floor(x), b = Math.floor(y); if (!(a >= 0 && b >= 0 && a < w - 1 && b < h - 1)) continue;
@@ -47,9 +57,15 @@ export function stuecke(F, K, w, h, mmProPixel, M, { min = 1.5, r0 = 1.5, rf = 0
   const B = new Int32Array(wh).fill(-1), gr = [], mx = new Map(), n4 = (i, f) => { const x = i % w; if (x > 0) f(i - 1); if (x < w - 1) f(i + 1); if (i >= w) f(i - w); if (i < wh - w) f(i + w); }; // kleine abgetrennte Fetzen weg
   for (const s of px) { if (L[s] < 0 || B[s] >= 0) continue; const q = [s], c = gr.length; B[s] = c; for (let a = 0; a < q.length; a++) n4(q[a], (j) => { if (B[j] < 0 && L[j] === L[s]) { B[j] = c; q.push(j); } }); gr.push(q.length); mx.set(L[s], Math.max(mx.get(L[s]) || 0, q.length)); }
   for (const i of px) if (L[i] >= 0 && gr[B[i]] < rest * mx.get(L[i])) L[i] = -1;
+  if (S && gleich < 1) { // Bruchstücke, die denselben Rahmen für ihren halten, sind ein Teil
+    const N = kaesten().filter((q) => q.n > 3).sort((a, b) => b.n - a.n), R = schaetzung(N, px, L, M, S, w, h), zu = new Map(), gut = [];
+    for (const q of N) { const a = R.get(q.i); if (!a) continue; let b = null, bi = gleich; for (const o of gut) { const u = deckung(a, R.get(o.i)); if (u > bi) { bi = u; b = o; } } if (b) zu.set(q.i, b.i); else gut.push(q); }
+    if (zu.size) for (const i of px) if (zu.has(L[i])) L[i] = zu.get(L[i]);
+  }
   const w0 = Int32Array.from(P, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?
   for (const i of px) if (L[i] >= 0) { if (i % w && L[i - 1] >= 0 && L[i - 1] !== L[i]) w0[wurzel(L[i - 1])] = wurzel(L[i]); if (i >= w && L[i - w] >= 0 && L[i - w] !== L[i]) w0[wurzel(L[i - w])] = wurzel(L[i]); }
-  return kaesten().filter((s) => s.n).map((s) => ({ ...s, haufen: wurzel(s.i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
+  const kasten = kaesten(); if (S && mix) { const R = schaetzung(kasten, px, L, M, S, w, h); for (const s of kasten) { const q = R.get(s.i); if (q) ['x0', 'y0', 'x1', 'y1'].forEach((k, j) => { s[k] += mix * (q[j] - s[k]); }); } } // gesehener und geschätzter Rahmen gemittelt
+  return kasten.filter((s) => s.n).map((s) => ({ ...s, haufen: wurzel(s.i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
 /** Leere Stelle auf dem Blatt a? r: Fund in mm. */
@@ -84,25 +100,36 @@ export function haeufigkeit(n) {
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
-  /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
-  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null } = {}) {
-    const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
-    const m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * FP) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * FP) / 32) * 32, w = W / 2, h = HH / 2;
-    const F = new Float32Array(w * h), K = new Float32Array(w * h), M = new Float32Array(2 * w * h), T = []; const start = (n) => { const o = []; for (let i = 0; ; i += SCHRITT) { o.push(Math.max(0, Math.min(i, n - KACHEL))); if (i + KACHEL >= n) return o; } };
+  /** Karte des Bodens mit fp Punkten je mm: F Teil, K Teil ohne Naht, M Mitte, S Grösse des Teils, zu dem ein Punkt gehört. */
+  async karte(bild, H, Hi, B, fp, gain, melde = () => {}) {
+    const kachel = Math.round((200 * fp) / 32) * 32, schritt = kachel - 64, k = kachel / 2, m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * fp) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * fp) / 32) * 32, w = W / 2, h = HH / 2, wh = w * h, kk = k * k;
+    const F = new Float32Array(wh), K = new Float32Array(wh), M = new Float32Array(2 * wh), S = new Float32Array(2 * wh), T = [], R = 16, start = (n) => { const o = []; for (let i = 0; ; i += schritt) { o.push(Math.max(0, Math.min(i, n - kachel))); if (i + kachel >= n) return o; } };
     for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
-    let fertig = 0; const R = (KACHEL - SCHRITT) / 4;
+    let fertig = 0;
     for (const [tx, ty] of T) {
-      const s = entzerre(bild, Hi, x0 + tx / FP, y0 + ty / FP, KACHEL, KACHEL, FP, gain); let gut = 0; for (const v of s.ok) gut += v; melde(++fertig / T.length);
-      if (gut < KACHEL * KACHEL * 0.02) continue;
-      const e = await this.finder.run({ bild: new this.ort.Tensor('float32', s.d, [1, 3, KACHEL, KACHEL]) }), a = e.karte.data, k = KACHEL / 2;
+      const s = entzerre(bild, Hi, x0 + tx / fp, y0 + ty / fp, kachel, kachel, fp, gain); let gut = 0; for (const v of s.ok) gut += v; melde(++fertig / T.length);
+      if (gut < kachel * kachel * 0.02) continue;
+      const a = (await this.finder.run({ bild: new this.ort.Tensor('float32', s.d, [1, 3, kachel, kachel]) })).karte.data;
       for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
         const gx = tx / 2 + x, gy = ty / 2 + y; if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
-        if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + KACHEL < W) || (y >= k - R && ty + KACHEL < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
-        if (!s.ok[(2 * y) * KACHEL + 2 * x]) continue; const g = gy * w + gx, p = sig(a[y * k + x]); if (p > F[g]) { F[g] = p; const i = y * k + x; K[g] = sig(a[k * k + i]); M[g] = gx + 32 * a[2 * k * k + i]; M[w * h + g] = gy + 32 * a[3 * k * k + i]; }
+        if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + kachel < W) || (y >= k - R && ty + kachel < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
+        if (!s.ok[2 * y * kachel + 2 * x]) continue; const g = gy * w + gx, i = y * k + x, p = sig(a[i]);
+        if (p > F[g]) { F[g] = p; K[g] = sig(a[kk + i]); M[g] = gx + 32 * a[2 * kk + i]; M[wh + g] = gy + 32 * a[3 * kk + i]; S[g] = 16 * Math.exp(a[4 * kk + i]); S[wh + g] = 16 * Math.exp(a[5 * kk + i]); }
       }
     }
-    const z = 2 / FP, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
-    for (const s of stuecke(F, K, w, h, z, M)) {
+    return { F, K, M, S, w, h, x0, y0, z: 2 / fp };
+  }
+  /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld } = {}) {
+    const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
+    let k = await this.karte(bild, H, Hi, B, FP, gain, (v) => melde(v)), S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S);
+    if (fein) { // Haufen: Liegt viel dicht an dicht und ist das Foto scharf genug, lohnt sich ein genauerer Blick
+      const je = new Map(); let alle = 0; for (const s of S) { alle += s.mm2; const q = je.get(s.haufen) || [0, 0]; q[0]++; q[1] += s.mm2; je.set(s.haufen, q); } let eng = 0; for (const [n, f] of je.values()) if (n >= 5) eng += f;
+      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v)); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
+    }
+    const { F, K, w, h, x0, y0 } = k;
+    const z = k.z, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
+    for (const s of S) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain)))) continue; // leere Stelle auf dem Blatt
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });

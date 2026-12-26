@@ -26,7 +26,7 @@ export class Massschaetzer {
   constructor(erk, netz) { this.erk = erk; this.netz = netz; }
   /** Funde bei einem angenommenen Massstab m (Punkte je mm), mit Grössenschätzung. */
   async funde(bild, m, max = 40) {
-    const H = [1 / m, 0, 0, 0, 1 / m, 0, 0, 0, 1], Hi = umkehr(H), e = Object.assign(Object.create(Object.getPrototypeOf(this.erk)), this.erk, { namen: null }), { stuecke } = await e.finde(bild, H, {});
+    const H = [1 / m, 0, 0, 0, 1 / m, 0, 0, 0, 1], Hi = umkehr(H), e = Object.assign(Object.create(Object.getPrototypeOf(this.erk)), this.erk, { namen: null }), { stuecke } = await e.finde(bild, H, { fein: false });
     const L = stuecke.filter((r) => !r.rand && Math.max(r.w, r.h) < 160).sort((a, b) => wert(b) - wert(a)).slice(0, max), n = 3 * AUS * AUS;
     for (let i = 0; i < L.length; i += 8) {
       const t = L.slice(i, i + 8), X = new Float32Array(t.length * n); t.forEach((r, j) => { const a = e.ausschnitt(bild, Hi, r, [1, 1, 1], 1.2, AUS); X.set(a.d, j * n); r.px = a.mm * m; });
@@ -41,7 +41,7 @@ export class Massschaetzer {
    */
   async licht(bild, H, melde = () => {}) {
     const k = this.erk.kat, fn = new Float64Array(k.farben.length); for (const f of k.formen) for (const id of f.farben) { const c = k.farbNachId.get(id); if (c != null) fn[c] += f.n / f.farben.length; } const su = fn.reduce((a, b) => a + b, 0);
-    const e = Object.assign(Object.create(Object.getPrototypeOf(this.erk)), this.erk, { namen: null }), L = (await e.finde(bild, H, {})).stuecke.filter((r) => !r.rand).sort((a, b) => b.p - a.p).slice(0, 24); let best = null;
+    const e = Object.assign(Object.create(Object.getPrototypeOf(this.erk)), this.erk, { namen: null }), L = (await e.finde(bild, H, { fein: false })).stuecke.filter((r) => !r.rand).sort((a, b) => b.p - a.p).slice(0, 24); let best = null;
     if (L.length < 6) return [1, 1, 1];
     for (const t of [0, -0.24, -0.12, 0.12, 0.24, 0.36]) { // von kühl nach warm; ohne deutlichen Gewinn bleibt das Bild, wie es ist
       const gain = [Math.exp(t / 2), 1, Math.exp(-t / 2)]; let v = 0, g = 0; for (const r of L) delete r.bildchen; await this.erk.benenne(bild, H, L, { gain, drehungen: 1 }); melde(0.5);
