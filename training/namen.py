@@ -16,7 +16,7 @@ def drehe(x,b,k):
 def aug(x,b):
     """Blick, dritter Wert: 1 = mit A4-Blatt gemessen, 0.5 = ohne Blatt geschätzt (Grösse und Winkel ungenau, Bild nicht entzerrt), 0 = Winkel unbekannt"""
     n=len(x);x,b=drehe(x,b,random.randrange(4));u=torch.rand(n);w=torch.where(u<.5,1.,torch.where(u<.88,.5,0.));frei=(w<1).float()
-    a=torch.rand(n)*.6-.3;z=torch.exp(torch.randn(n)*.05);t=torch.randn(n,2)*.03;c,s=torch.cos(a)*z,torch.sin(a)*z;q=torch.rand(n)*3.1416;k=frei*torch.rand(n)*.16   # leicht drehen und schieben; k: stauchen wie auf einem schrägen Foto
+    a=torch.rand(n)*.6-.3;z=torch.exp(torch.randn(n)*.06-.03*(torch.rand(n)<.3)*torch.rand(n)*5);t=torch.randn(n,2)*.04+(torch.rand(n,1)<.35)*(torch.rand(n,2)-.5)*.36;c,s=torch.cos(a)*z,torch.sin(a)*z;q=torch.rand(n)*3.1416;k=frei*torch.rand(n)*.16   # leicht drehen; schieben und zoomen, denn der Rahmen des Finders sitzt im Haufen oft daneben oder zu eng; k: stauchen wie auf einem schrägen Foto
     R=torch.stack([torch.stack([c,-s],1),torch.stack([s,c],1)],1);e=torch.stack([torch.cos(q),torch.sin(q)],1);R=R@(torch.eye(2)[None]+k[:,None,None]*e[:,:,None]*e[:,None,:])
     x=F.grid_sample(x,F.affine_grid(torch.cat([R,t[:,:,None]],2),x.shape,align_corners=False),padding_mode='border',align_corners=False)
     b=torch.stack([torch.cos(a)*b[:,0]+torch.sin(a)*b[:,1],-torch.sin(a)*b[:,0]+torch.cos(a)*b[:,1]],1)
