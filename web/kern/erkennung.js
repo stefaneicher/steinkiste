@@ -3,7 +3,7 @@
  * Die ONNX-Laufzeit wird hineingereicht, damit derselbe Kern im Browser, in der App und in Tests läuft.
  */
 import { abb, umkehr, entzerre, bereich, dichte, blick } from './bild.js';
-export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001;
+export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001; const RAHMEN = 0.1; // so viel klarer muss ein anderer Rahmen sein
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 /** Weiche Karte: Gauss-Filter in x und y */
@@ -28,7 +28,7 @@ function schaetzung(N, px, L, M, S, w, h) {
  * Jeder Punkt stimmt für die Mitte seines Teils; wo viele Stimmen liegen, ist ein Teil. Das trennt gleichfarbige Nachbarn und hält Teile
  * zusammen, über denen ein anderes liegt. Die Werte sind an künstlichen Szenen abgestimmt (training/finder.py).
  */
-export function stuecke(F, K, w, h, mmProPixel, M, S = null, { min = 1.5, r0 = 1.5, rf = 0.17, t0 = 3, tf = 0.4, schwelle = 0.3, rest = 0.25, rk = 0.03, e0 = 1, ef = 0.08, ff = 0.35, kern = 0.55, kmin = 5, halb = 0.7, mix = 0.5, gleich = 0.5 } = {}) {
+export function stuecke(F, K, w, h, mmProPixel, M, S = null, { min = 1.5, r0 = 1.5, rf = 0.17, t0 = 3, tf = 0.4, schwelle = 0.3, rest = 0.25, rk = 0.03, e0 = 1, ef = 0.08, ff = 0.35, kern = 0.55, kmin = 5, halb = 0.7, mix = 0.5, klein = -1, gross = 0, gleich = 0.5 } = {}) {
   const wh = w * h, V = new Float32Array(wh), px = [];
   for (let i = 0; i < wh; i++) if (F[i] > schwelle) {
     px.push(i); const x = M[i], y = M[wh + i], a = Math.floor(x), b = Math.floor(y); if (!(a >= 0 && b >= 0 && a < w - 1 && b < h - 1)) continue;
@@ -64,7 +64,7 @@ export function stuecke(F, K, w, h, mmProPixel, M, S = null, { min = 1.5, r0 = 1
   }
   const w0 = Int32Array.from(P, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?
   for (const i of px) if (L[i] >= 0) { if (i % w && L[i - 1] >= 0 && L[i - 1] !== L[i]) w0[wurzel(L[i - 1])] = wurzel(L[i]); if (i >= w && L[i - w] >= 0 && L[i - w] !== L[i]) w0[wurzel(L[i - w])] = wurzel(L[i]); }
-  const kasten = kaesten(); if (S && mix) { const R = schaetzung(kasten, px, L, M, S, w, h); for (const s of kasten) { const q = R.get(s.i); if (q) ['x0', 'y0', 'x1', 'y1'].forEach((k, j) => { s[k] += mix * (q[j] - s[k]); }); } } // gesehener und geschätzter Rahmen gemittelt
+  const kasten = kaesten(); if (S && mix) { const R = schaetzung(kasten, px, L, M, S, w, h); for (const s of kasten) { const q = R.get(s.i); if (!q) continue; s.wahl = [[s.x0, s.y0, s.x1, s.y1], q]; const g = Math.max(q[2] - q[0], q[3] - q[1]) * mmProPixel, u = Math.min(mix, Math.max(0, (g - klein) / (gross - klein) * mix)); ['x0', 'y0', 'x1', 'y1'].forEach((k, j) => { s[k] += u * (q[j] - s[k]); }); } } // Kleine Teile sieht man ganz: gesehener Rahmen. Grosse sind oft halb verdeckt: Rahmen, den das Netz schätzt
   return kasten.filter((s) => s.n).map((s) => ({ ...s, haufen: wurzel(s.i), p: s.p / s.n, mm2: s.n * mmProPixel * mmProPixel })).filter((s) => s.mm2 > 11);
 }
 /** Zeigt der Ausschnitt nur eine glatte Fläche? */
@@ -132,6 +132,7 @@ export class Erkenner {
     for (const s of S) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
       if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain)))) continue; // leere Stelle auf dem Blatt
+      if (s.wahl) r.wahl = s.wahl.map(([a, b, c, d]) => ({ x: x0 + ((a + c + 1) / 2) * z, y: y0 + ((b + d + 1) / 2) * z, w: Math.max(3, (c - a + 1) * z), h: Math.max(3, (d - b + 1) * z) }));
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }
@@ -156,6 +157,11 @@ export class Erkenner {
   ausschnitt(bild, Hi, r, gain, faktor = 1.2, n = AUS) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, n, n, n / q, gain), mm: q }; }
   /** Benennt gefundene Stücke; schreibt rohe Bewertungen r.lk, r.lf hinein. drehungen 1..4 mittelt mehrere Lagen. */
   async benenne(bild, H, liste, { gain = [1, 1, 1], drehungen = 2, melde = () => {} } = {}) {
+    const mit = drehungen >= 4 ? liste.filter((r) => r.wahl) : []; // Welcher Rahmen passt: gemischt, gesehen oder geschätzt? Das Namensnetz entscheidet.
+    if (mit.length) {
+      const wahl = mit.flatMap((r) => [r, ...r.wahl].map(({ x, y, w, h }) => ({ x, y, w, h, licht: r.licht }))); await this.benenne(bild, H, wahl, { gain, drehungen: 1, melde: (v) => melde(v / 2) }); const e = wahl.map((q) => this.klar(q));
+      mit.forEach((r, i) => { let b = 0; for (let j = 1; j < 3; j++) if (e[3 * i + j] > e[3 * i + b] + RAHMEN) b = j; const { x, y, w, h, bildchen } = wahl[3 * i + b]; Object.assign(r, { x, y, w, h, bildchen }); delete r.wahl; }); const m = melde; melde = (v) => m(0.5 + v / 2);
+    }
     const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = [], winkel = blick(bild, H), art = H[1] || H[3] || H[6] || H[7] ? 1 : 0.5; // nur ein Massstab: ohne Blatt geschätzt
     for (const r of liste) for (let d = 0; d < drehungen; d++) auftr.push([r, d]);
     for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
@@ -167,6 +173,8 @@ export class Erkenner {
     }
     return liste;
   }
+  /** Wie eindeutig ist ein benanntes Stück ein bestimmtes Teil? 0..1 */
+  klar(r) { let m = -1e9, s = 0, b = 0; const z = (i) => r.lk[i] + (i < GRUPPE ? 0.7 * this.lg[i] : 0); for (let i = 0; i < 1002; i++) m = Math.max(m, z(i)); for (let i = 0; i < 1002; i++) { const v = Math.exp(z(i) - m); s += v; if (i < GRUPPE && v > b) b = v; } return b / s; }
   /**
    * Bewertungen → Vorschläge. setTeile: optional Map «form|farbe» → Anzahl eines liegenden Sets.
    * Häufige Teile und wirklich existierende Farbkombinationen werden bevorzugt.
