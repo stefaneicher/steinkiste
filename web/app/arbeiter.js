@@ -4,12 +4,13 @@ import { findeA4, massstab, weiss, bodenfarbe, umkehr, mal, abb, kleiner, grau, 
 import { schluesselbilder } from '../kern/video.js';
 import { Erkenner, verschmelze, bestaetigt } from '../kern/erkennung.js';
 import { Verfolger, Schau } from '../kern/live.js';
+import { Massschaetzer } from '../kern/massnetz.js';
 import { plane } from '../kern/bau.js';
 import { art, formVon } from '../kern/modelle.js';
 import { formAusEntwurf } from '../kern/entwurf.js';
 
 const wurzel = new URL('../', import.meta.url);
-let kat, erk, letzte = null, video = null, live = null, folge = null, abbruch = false;
+let kat, erk, letzte = null, mass, video = null, live = null, folge = null, abbruch = false;
 const holeKat = async () => (kat ||= new Katalog(await (await fetch(new URL('daten/katalog.json', wurzel))).json()));
 async function holeErkenner(melde) {
   if (erk) return erk; await holeKat(); melde('Erkennung laden', 0);
@@ -23,6 +24,13 @@ async function holeErkenner(melde) {
   ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = bin[0]; ort.env.wasm.wasmPaths = { mjs: new URL('fremd/ort/ort-wasm-simd-threaded.mjs', wurzel).href }; ort.env.logLevel = 'error';
   const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, f = await ort.InferenceSession.create(new Uint8Array(bin[1]), opt), n = await ort.InferenceSession.create(new Uint8Array(bin[2]), opt);
   return (erk = new Erkenner(ort, f, n, kat));
+}
+/** Massstab ohne Blatt schätzen; das Netz dafür wird erst geladen, wenn es gebraucht wird. */
+async function ohneBlatt(bild, melde) {
+  const e = await holeErkenner(melde);
+  if (mass === undefined) try { const r = await fetch(new URL('netze/mass.onnx', wurzel)); mass = r.ok ? new Massschaetzer(e, await e.ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' })) : null; } catch { return null; }
+  if (!mass) return null; const s = await mass.schaetze(bild, (w) => { melde('Grösse der Teile schätzen', w); if (abbruch) throw new Error('abgebrochen'); }); if (!s) return null;
+  const m = s.massstab, H = [1 / m, 0, 0, 0, 1 / m, 0, 0, 0, 1]; melde('Licht einschätzen', 1); return { bild, H, gain: await mass.licht(bild, H, halt), blatt: null, geschaetzt: true };
 }
 const halt = () => { if (abbruch) throw new Error('abgebrochen'); };
 /** Führt Erkennung über eine Reihe von Ansichten {bild,H,gain,blatt} aus. */
@@ -75,11 +83,11 @@ function duenneAus(L, fest) {
 const tu = {
   async foto({ bilder, ecken }, melde) {
     const s = [], ohne = [];
-    for (let i = 0; i < bilder.length; i++) { melde('A4-Blatt suchen', i / bilder.length); const e = ecken?.[i] || findeA4(bilder[i]); if (e) s.push(sichtAusEcken(bilder[i], e)); else ohne.push(i); }
+    for (let i = 0; i < bilder.length; i++) { melde('A4-Blatt suchen', i / bilder.length); const e = ecken?.[i] || findeA4(bilder[i]); const x = e ? sichtAusEcken(bilder[i], e) : await ohneBlatt(bilder[i], melde); if (x) s.push(x); else ohne.push(i); }
     if (ohne.length) return { ohneBlatt: ohne }; // jedes Foto hat sein eigenes Blatt, die Koordinaten passen nur bei gleicher Blattlage zusammen
-    if (s.length === 1) return werteAus(s, melde);
+    const ge = s.some((x) => x.geschaetzt) && { geschaetzt: true }; if (s.length === 1) return { ...(await werteAus(s, melde)), ...ge };
     // Mehrere Fotos: gleiche Blattlage angenommen, wenn sich die Bilder überdecken; sonst nebeneinander legen
-    return werteAus(ordne(s), melde);
+    return { ...(await werteAus(ordne(s), melde)), ...ge };
   },
   async videostart() { video = { F: new Verfolger(Math.random, { flaechen: true }), L: [], boden: new Map(), zeit: new Map() }; },
   /** Ein Videobild: verfolgen, Schärfe messen, gutes Bild je Stelle behalten. */
@@ -130,7 +138,7 @@ function ordne(s) {
   const klein = s.map((x) => ({ ...x, Hi: umkehr(x.H) })), o = [];
   const gleich = (a, b) => { // Vergleich der Umgebung des Blatts in beiden Ansichten
     let n = 0, d = 0; const p = 0.25; for (const [x, y, w, h] of [[-90, 0, 80, 297], [220, 0, 80, 297], [0, -90, 210, 80], [0, 307, 210, 80]]) { const W = Math.round(w * p), H = Math.round(h * p), u = entzerre(a.bild, a.Hi, x, y, W, H, p, a.gain), v = entzerre(b.bild, b.Hi, x, y, W, H, p, b.gain), N = W * H; const mu = [0, 0], q = []; for (let i = 0; i < N; i++) if (u.ok[i] && v.ok[i]) { const g1 = u.d[i] + u.d[i + N] + u.d[i + 2 * N], g2 = v.d[i] + v.d[i + N] + v.d[i + 2 * N]; q.push([g1, g2]); mu[0] += g1; mu[1] += g2; } if (q.length < 60) continue; mu[0] /= q.length; mu[1] /= q.length; let c = 0, s1 = 0, s2 = 0; for (const [g, k] of q) { c += (g - mu[0]) * (k - mu[1]); s1 += (g - mu[0]) ** 2; s2 += (k - mu[1]) ** 2; } if (s1 < 1e-3 * q.length || s2 < 1e-3 * q.length) continue; d += c / Math.sqrt(s1 * s2); n++; } return n && d / n > 0.55; };
-  for (const x of klein) { const g = o.find((y) => gleich(y, x)); o.push({ ...x, gr: g ? g.gr : o.length }); }
+  for (const x of klein) { const g = x.geschaetzt ? null : o.find((y) => !y.geschaetzt && gleich(y, x)); o.push({ ...x, gr: g ? g.gr : o.length }); }
   return o;
 }
 let kette = Promise.resolve();

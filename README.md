@@ -17,7 +17,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 ## So erfasst man gut
 
 1. Teile auslegen, ohne dass sie sich berühren. Zusammengesteckte Teile trennen.
-2. Ein weisses A4-Blatt dazulegen. Daraus liest die App die echte Grösse und die Farbe des Lichts.
+2. Ein weisses A4-Blatt dazulegen. Daraus liest die App die echte Grösse und die Farbe des Lichts. Bei Fotos geht es auch ohne Blatt, dann schätzt sie beides aus den Teilen.
 3. Aus etwa einem Meter Höhe fotografieren, oder langsam darüber filmen. Das Blatt soll im Video mindestens eine Sekunde ganz zu sehen sein, wann ist egal. Alles, was von dort aus ohne schnellen Schwenk erreichbar ist, wird vermessen. Liegen Teile in einem anderen Zimmer oder in einer Kiste weiter weg, leg das Blatt dazu und film sie einzeln.
 4. Unsichere Teile zeigt die App zuerst. Ein Tipp bestätigt oder ändert sie.
 
@@ -36,7 +36,7 @@ Auf künstlichen Testfotos findet die App 92 % der Teile, und bei 80 % davon sti
 | `web/kern/` | Der gemeinsame Kern, reines JavaScript ohne Oberfläche: Katalog, Bestand, Bildrechnung, Videoverfolgung, Erkennung, Bauplaner, Modelle, Wunschtext |
 | `web/app/` | Oberfläche und Hintergrundarbeiter |
 | `web/daten/` | Katalog mit 1000 Teileformen und 48 Farben |
-| `web/netze/` | Die zwei trainierten Netze: Finder (wo liegt ein Teil?) und Namensgeber (welches?) |
+| `web/netze/` | Die drei trainierten Netze: Finder (wo liegt ein Teil?), Namensgeber (welches?) und Massnetz (wie gross, wenn kein Blatt da ist?) |
 | `android/` | Hülle für Android: Kamera, Spracheingabe, Speichern |
 | `web/konzept/` | Das Konzept als Webseite, mit allen Messwerten |
 | `web/genau/` | Die [Seite zur Genauigkeit](https://stefaneicher.github.io/steinkiste/genau/): alle 1000 Teile mit Trefferquote, Prüfbildern, 3D-Ansicht und Testvideo |
@@ -58,7 +58,8 @@ python training/mkdata.py s 2500      # Szenen für den Finder, je Prozess, vier
 python training/mkdata.py c 90000     # Ausschnitte für den Namensgeber, ebenso
 python training/finder.py 4 4            # Kerne, Runden; danach optional Startgewichte und Lernrate
 python training/namen.py 8 0.002
-python training/ausgabe.py web/netze finder namen
+python training/massstab.py 14 0.0015  # Minuten, Lernrate; startet mit den Gewichten des Namensgebers
+python training/ausgabe.py web/netze finder namen mass
 ```
 
 ## Lizenz

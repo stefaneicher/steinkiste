@@ -15,6 +15,7 @@ export async function verarbeite(dateien) {
     const vid = dateien.find((d) => d.type.startsWith('video/')), t = performance.now(); let r;
     if (vid) r = await verarbeiteVideo(vid, n); else { const bilder = []; for (const d of dateien.slice(0, 12)) bilder.push(await bildAusDatei(d)); r = await rechne('foto', { bilder }, lauf); while (r.ohneBlatt && n === laufnr) { const ecken = r.ecken || []; for (const i of r.ohneBlatt) { const e = await frageEcken(bilder[i]); if (!e) { zeige('start'); return; } ecken[i] = e; } zeige('lauf'); r = await rechne('foto', { bilder, ecken }, lauf); } }
     if (n !== laufnr || !r) return; if (!r.teile) { zeige('start'); melde('In diesem Video war nichts zu erkennen.'); return; }
+    if (r.geschaetzt) r.warnung = 'Ohne A4-Blatt habe ich Grösse und Licht aus den Teilen geschätzt. Mit Blatt wird es genauer. Teile, die übereinander liegen, erkenne ich oft nicht.';
     E = { ...r, ms: performance.now() - t, set: null }; for (const x of E.teile) stand(x); zeigeErgebnis();
   } catch (e) { if (n !== laufnr) return; zeige('start'); if (e.message !== 'abgebrochen') melde(/decode|InvalidState|source image/i.test(e.message + e.name) ? 'Diese Datei lässt sich nicht öffnen. Versuch JPEG, PNG oder MP4.' : 'Das hat nicht geklappt: ' + e.message); }
 }

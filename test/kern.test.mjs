@@ -115,3 +115,9 @@ test('Video: ausgewählte Bilder zeigen zusammen den ganzen Boden, unscharfe fal
   assert.ok(s.length <= 12 && s.length >= 3); assert.equal(s[0].i, 0); assert.equal(s[s.length - 1].i, 40); assert.ok(s.every((l) => l.schaerfe === 100));
   for (let k = 1; k < s.length; k++) assert.ok(s[k].i - s[k - 1].i < 20, 'keine Lücke');
 });
+test('Massstab ohne Blatt: einige Teile überstimmen die Ausreisser', async () => {
+  const { stimmen, UNTEN, STUFE, STUFEN, MINDEST } = await import('../web/kern/massnetz.js');
+  const teil = (mm, px, g = 1) => ({ px, g, p: Array.from({ length: STUFEN }, (_, i) => Math.exp(-0.5 * ((i - (Math.log(mm) - UNTEN) / STUFE) / 1.2) ** 2) / 3) });
+  const gut = [12, 18, 25, 33, 40, 65].map((mm) => teil(mm, mm * 4.2)), s = stimmen([...gut, teil(20, 38, 0.6), teil(60, 90, 0.6), teil(15, 150, 0.6)]); assert.ok(Math.abs(s.massstab / 4.2 - 1) < 0.03, 'Massstab ' + s.massstab); assert.ok(s.guete > MINDEST);
+  const streu = stimmen([1.4, 2, 2.9, 4.1, 5.8, 8.3].map((m) => teil(25, 25 * m))); assert.ok(streu.guete < s.guete / 2, 'widersprüchliche Stimmen sind unsicher');
+});
