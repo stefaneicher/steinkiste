@@ -11,7 +11,7 @@ export function stuecke(F, K, w, h, mmProPixel) {
   const L = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h); let n = 0, ende = 0;
   const N = (k, f) => { const x = k % w; if (x > 0) f(k - 1); if (x < w - 1) f(k + 1); if (k >= w) f(k - w); if (k < w * h - w) f(k + w); };
   const flut = (start, an) => { let a = ende; q[ende++] = start; L[start] = n; while (a < ende) N(q[a++], (j) => { if (L[j] < 0 && an(j)) { L[j] = n; q[ende++] = j; } }); n++; };
-  for (let i = 0; i < w * h; i++) if (L[i] < 0 && K[i] > 0.5) flut(i, (j) => K[j] > 0.5);
+  for (let i = 0; i < w * h; i++) if (L[i] < 0 && K[i] > 0.7) flut(i, (j) => K[j] > 0.7); // streng, damit sich berührende Teile getrennt bleiben
   for (let a = 0; a < ende; a++) N(q[a], (j) => { if (L[j] < 0 && F[j] > 0.5) { L[j] = L[q[a]]; q[ende++] = j; } }); // alle Kerne wachsen gleich schnell
   for (let i = 0; i < w * h; i++) if (L[i] < 0 && F[i] > 0.6) flut(i, (j) => F[j] > 0.5);
   const w0 = Int32Array.from({ length: n }, (_, i) => i), wurzel = (i) => { while (w0[i] !== i) i = w0[i] = w0[w0[i]]; return i; }; // welche Stücke hängen zusammen?

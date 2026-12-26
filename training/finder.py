@@ -20,7 +20,9 @@ def hole(ix,aug):
         if random.random()<.5:x,y=x.transpose(2,3),y.transpose(2,3)
         x=(x*(1+.5*(torch.rand(len(x),1,1,1)-.5))+.2*(torch.rand(len(x),3,1,1)-.5)).clamp(0,1)
     return x.contiguous(memory_format=torch.channels_last),y
-m=Finder().to(memory_format=torch.channels_last);B=16;st=EP*(len(tr)//B);o=torch.optim.AdamW(m.parameters(),2e-3,weight_decay=.02);sch=torch.optim.lr_scheduler.OneCycleLR(o,2.5e-3,total_steps=st,pct_start=.1);t=time.time()
+m=Finder().to(memory_format=torch.channels_last);LR=float(sys.argv[4]) if len(sys.argv)>4 else 2.5e-3
+if len(sys.argv)>3:m.load_state_dict(torch.load(sys.argv[3]))   # weiterlernen: finder.py Kerne Runden start.pt Lernrate
+B=16;st=EP*(len(tr)//B);o=torch.optim.AdamW(m.parameters(),2e-3,weight_decay=.02);sch=torch.optim.lr_scheduler.OneCycleLR(o,LR,total_steps=st,pct_start=.1);t=time.time()
 def verlust(p,y):
     b=F.binary_cross_entropy_with_logits(p,y,pos_weight=torch.tensor([1.,2.]).view(1,2,1,1));q=p.sigmoid();return b+(1-(2*(q*y).sum((0,2,3))+1)/((q+y).sum((0,2,3))+1)).mean()
 s=0

@@ -27,7 +27,7 @@ Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf de
 
 ## Wie gut das klappt
 
-Auf künstlichen Testfotos findet die App 93 % der Teile, und bei 80 % davon stimmt der erste Vorschlag für die Form. Auf echten Aufnahmen findet sie einzeln liegende Teile fast immer, die Form stimmt aber nur bei rund 60 % auf Anhieb. Alle Messwerte und Grenzen stehen im [Konzept](https://stefaneicher.github.io/steinkiste/konzept/#echt).
+Auf künstlichen Testfotos findet die App 92 % der Teile, und bei 80 % davon stimmt der erste Vorschlag für die Form. Auf echten Aufnahmen findet sie einzeln liegende Teile fast immer, die Form stimmt aber nur bei rund zwei Dritteln auf Anhieb. Alle Messwerte und Grenzen stehen im [Konzept](https://stefaneicher.github.io/steinkiste/konzept/#echt).
 
 ## Aufbau
 
@@ -53,9 +53,9 @@ Gelernt wird nur an künstlichen Bildern: echte Teileformen, zufällig hingelegt
 ```sh
 cc -O3 -march=native -shared -fPIC -o training/sz.so training/sz.c -lm
 python training/klassen.py            # Katalog und 3D-Formen
-python training/mkdata.py s 2500      # Szenen für den Finder
-python training/mkdata.py c 90000     # Ausschnitte für den Namensgeber
-python training/finder.py 4 4
+python training/mkdata.py s 2500      # Szenen für den Finder, je Prozess, vier Prozesse
+python training/mkdata.py c 90000     # Ausschnitte für den Namensgeber, ebenso
+python training/finder.py 4 4            # Kerne, Runden; danach optional Startgewichte und Lernrate
 python training/namen.py 8 0.002
 python training/ausgabe.py web/netze finder namen
 ```
