@@ -2,7 +2,11 @@
 
 Klemmbausteine auf dem Boden ausbreiten, fotografieren oder filmen, und die App weiss, was da ist. Danach sagst du, was du bauen willst, und bekommst einen Bauplan aus genau diesen Steinen.
 
-**[Zum Konzept](https://stefaneicher.github.io/steinkiste/konzept/):** was die App macht, wie die Erkennung funktioniert, wie gut sie heute ist und was als Nächstes kommt. Die Seite liegt in `web/konzept/`. Dieses README beschreibt nur, wie man die App startet, benutzt und baut.
+**[Zum Konzept](https://stefaneicher.github.io/steinkiste/konzept/):** was die App macht, wie die Erkennung funktioniert, wie gut sie heute ist und was als Nächstes kommt.
+
+**[Zur Architektur](https://stefaneicher.github.io/steinkiste/architektur/):** Schichten, Ablauf vom Foto zur Kiste, die vier Netze, Training und Auslieferung.
+
+Die Seiten liegen in `web/konzept/` und `web/architektur/`. Dieses README beschreibt nur, wie man die App startet, benutzt und baut.
 
 Web-App und Android-App benutzen denselben Kern. Erkannt und geplant wird auf dem Gerät, Fotos verlassen es nie.
 
@@ -36,9 +40,10 @@ Auf künstlichen Testfotos findet die App 92 % der Teile, und bei 80 % davon sti
 | `web/kern/` | Der gemeinsame Kern, reines JavaScript ohne Oberfläche: Katalog, Bestand, Bildrechnung, Videoverfolgung, Erkennung, Bauplaner, Modelle, Wunschtext |
 | `web/app/` | Oberfläche und Hintergrundarbeiter |
 | `web/daten/` | Katalog mit 1000 Teileformen und 48 Farben |
-| `web/netze/` | Die drei trainierten Netze: Finder (wo liegt ein Teil?), Namensgeber (welches?) und Massnetz (wie gross, wenn kein Blatt da ist?) |
+| `web/netze/` | Die vier trainierten Netze: Finder (wo liegt ein Teil?), Rahmennetz (wo genau?), Namensnetz (welches?) und Massnetz (wie gross, wenn kein Blatt da ist?) |
 | `android/` | Hülle für Android: Kamera, Spracheingabe, Speichern |
 | `web/konzept/` | Das Konzept als Webseite, mit allen Messwerten |
+| `web/architektur/` | Die Beschreibung der Architektur als Webseite |
 | `web/genau/` | Die [Seite zur Genauigkeit](https://stefaneicher.github.io/steinkiste/genau/): alle 1000 Teile mit Trefferquote, Prüfbildern, 3D-Ansicht und Testvideo |
 | `training/` | Alles, um die Netze neu zu trainieren. In `messung/` liegen die Skripte zu den Zahlen im Konzept, in `genau/` die zur Seite über die Genauigkeit |
 | `test/` | Prüfungen, `npm test` |
@@ -54,12 +59,13 @@ Gelernt wird nur an künstlichen Bildern: echte Teileformen, zufällig hingelegt
 ```sh
 cc -O3 -march=native -shared -fPIC -o training/sz.so training/sz.c -lm
 python training/klassen.py            # Katalog und 3D-Formen
-python training/mkdata.py s 2500      # Szenen für den Finder, je Prozess, vier Prozesse
-python training/mkdata.py c 90000     # Ausschnitte für den Namensgeber, ebenso
-python training/finder.py 4 4            # Kerne, Runden; danach optional Startgewichte und Lernrate
-python training/namen.py 8 0.002
+python training/mkdata.py s 2500      # Szenen für Finder und Rahmennetz, je Prozess, vier Prozesse
+python training/mkdata.py c 90000     # Ausschnitte für das Namensnetz, ebenso
+python training/finder.py 4500 - 0.0015  # Schritte, Startgewichte oder -, Lernrate
+python training/namen.py 20000 0.001     # Schritte, Lernrate; danach optional Startgewichte
+python training/rahmen.py 6000 0.0012 namen.pt  # startet mit den Gewichten des Namensnetzes, schreibt rahmen_neu.pt
 python training/massstab.py 14 0.0015  # Minuten, Lernrate; startet mit den Gewichten des Namensgebers
-python training/ausgabe.py web/netze finder namen mass
+python training/ausgabe.py web/netze finder rahmen namen mass  # liest finder.pt, rahmen.pt, namen.pt, mass.pt
 ```
 
 ## Lizenz

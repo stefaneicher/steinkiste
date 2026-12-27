@@ -3,7 +3,7 @@
  * Die ONNX-Laufzeit wird hineingereicht, damit derselbe Kern im Browser, in der App und in Tests läuft.
  */
 import { abb, umkehr, entzerre, bereich, dichte, blick } from './bild.js';
-export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001; const RAHMEN = 0.1; // so viel klarer muss ein anderer Rahmen sein
+export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001; const NEBEN = 0.4, RAHMEN = 0.1; // so viel klarer muss ein anderer Rahmen sein
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 /** Weiche Karte: Gauss-Filter in x und y */
@@ -14,6 +14,7 @@ function weich(V, w, h, s) {
   return G;
 }
 const deckung = (a, b) => { const x = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), y = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return x > 0 && y > 0 ? (x * y) / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - x * y) : 0; };
+const kante = (r) => [r.x - r.w / 2, r.y - r.h / 2, r.x + r.w / 2, r.y + r.h / 2], GLEICH = 0.85; // so ähnliche Rahmen schaut kein Netz zweimal an
 /** Rahmen je Stück, wie ihn das Netz schätzt: Mittel der mittleren Hälfte aller Punkte. */
 function schaetzung(N, px, L, M, S, w, h) {
   const wh = w * h, je = new Map(N.map((s) => [s.i, []])), o = new Map(); for (const i of px) if (L[i] >= 0) je.get(L[i])?.push(i);
@@ -98,10 +99,10 @@ export function haeufigkeit(n) {
   const s = (e) => n.reduce((a, v) => a + v ** e, 0), a = s(0.4), b = s(0.85), l = n.map((v) => Math.log(v / (0.5 * v ** 0.4 / a + 0.5 * v ** 0.85 / b))), m = l.reduce((x, y) => x + y, 0) / l.length; return l.map((v) => v - m);
 }
 export class Erkenner {
-  /** ort: ONNX-Laufzeit; finder, namen: Sitzungen; kat: Katalog */
-  constructor(ort, finder, namen, kat) { this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
+  /** ort: ONNX-Laufzeit; finder, namen, rahmen (darf fehlen): Sitzungen; kat: Katalog */
+  constructor(ort, finder, namen, kat, rahmen = null) { this.rahmen = rahmen; this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
   /** Karte des Bodens mit fp Punkten je mm: F Teil, K Teil ohne Naht, M Mitte, S Grösse des Teils, zu dem ein Punkt gehört. */
-  async karte(bild, H, Hi, B, fp, gain, melde = () => {}) {
+  async karte(bild, H, Hi, B, fp, gain, melde = () => {}, doppelt = false) {
     const kachel = Math.round((200 * fp) / 32) * 32, schritt = kachel - 64, k = kachel / 2, m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * fp) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * fp) / 32) * 32, w = W / 2, h = HH / 2, wh = w * h, kk = k * k;
     const F = new Float32Array(wh), K = new Float32Array(wh), M = new Float32Array(2 * wh), S = new Float32Array(2 * wh), T = [], R = 16, start = (n) => { const o = []; for (let i = 0; ; i += schritt) { o.push(Math.max(0, Math.min(i, n - kachel))); if (i + kachel >= n) return o; } };
     for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
@@ -109,7 +110,11 @@ export class Erkenner {
     for (const [tx, ty] of T) {
       const s = entzerre(bild, Hi, x0 + tx / fp, y0 + ty / fp, kachel, kachel, fp, gain); let gut = 0; for (const v of s.ok) gut += v; melde(++fertig / T.length);
       if (gut < kachel * kachel * 0.02) continue;
-      const a = (await this.finder.run({ bild: new this.ort.Tensor('float32', s.d, [1, 3, kachel, kachel]) })).karte.data;
+      const lauf = async (d) => (await this.finder.run({ bild: new this.ort.Tensor('float32', d, [1, 3, kachel, kachel]) })).karte.data, a = Float32Array.from(await lauf(s.d));
+      if (doppelt) { // um 180° gedreht nochmals anschauen und mitteln: ruhigere Mitten und Rahmen
+        const q = kachel * kachel, D = new Float32Array(3 * q); for (let c = 0; c < 3; c++) for (let i = 0; i < q; i++) D[c * q + i] = s.d[c * q + q - 1 - i];
+        const b = await lauf(D); for (let c = 0; c < 6; c++) { const v = c === 2 || c === 3 ? -1 : 1; for (let i = 0; i < kk; i++) a[c * kk + i] = (a[c * kk + i] + v * b[c * kk + kk - 1 - i]) / 2; } // Karten 2 und 3 sind Wege: gedreht zeigen sie andersherum
+      }
       for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
         const gx = tx / 2 + x, gy = ty / 2 + y; if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
         if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + kachel < W) || (y >= k - R && ty + kachel < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
@@ -120,12 +125,12 @@ export class Erkenner {
     return { F, K, M, S, w, h, x0, y0, z: 2 / fp };
   }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
-  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld } = {}) {
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld, genau = fein } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     let k = await this.karte(bild, H, Hi, B, FP, gain, (v) => melde(v)), S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S);
     if (fein) { // Haufen: Liegt viel dicht an dicht und ist das Foto scharf genug, lohnt sich ein genauerer Blick
       const je = new Map(); let alle = 0; for (const s of S) { alle += s.mm2; const q = je.get(s.haufen) || [0, 0]; q[0]++; q[1] += s.mm2; je.set(s.haufen, q); } let eng = 0; for (const [n, f] of je.values()) if (n >= 5) eng += f;
-      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v)); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
+      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v), genau); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
     }
     const { F, K, w, h, x0, y0 } = k;
     const z = k.z, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
@@ -136,6 +141,7 @@ export class Erkenner {
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }
+    if (this.rahmen && genau) { const f = await this.rahme(bild, H, o, gain); o.length = 0; o.push(...f); }
     return { stuecke: this.namen ? await this.fuege(bild, H, o, gain, bekannt) : o, feld: B, karte: { F, K, w, h, x0, y0, z } };
   }
   /**
@@ -147,30 +153,55 @@ export class Erkenner {
     for (const t of m.values()) {
       if (t.length < 2) continue; if (t.length < 5 && t.some((r) => r.rand)) for (const r of t) r.rand = true; if (t.length > 16) continue; // angeschnitten gilt für alles, was zusammenhängt
       const x0 = Math.min(...t.map((r) => r.x - r.w / 2)), x1 = Math.max(...t.map((r) => r.x + r.w / 2)), y0 = Math.min(...t.map((r) => r.y - r.h / 2)), y1 = Math.max(...t.map((r) => r.y + r.h / 2)); if (Math.max(x1 - x0, y1 - y0) > 200) continue;
-      const g = t.reduce((a, b) => (a.mm2 > b.mm2 ? a : b)), r = { ...g, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, mm2: t.reduce((s, q) => s + q.mm2, 0), rand: t.some((q) => q.rand), stuecke: t };
+      const g = t.reduce((a, b) => (a.mm2 > b.mm2 ? a : b)), r = { ...g, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, mm2: t.reduce((s, q) => s + q.mm2, 0), rand: t.some((q) => q.rand), stuecke: t }; delete r.wahl;
       const b = bekannt.find((o) => o.ganz && gleicherOrt(o, r) !== null); if (b) { r.ganz = true; dazu.push(r); } else neu.push(r);
     }
     if (neu.length) await this.benenne(bild, H, neu, { gain, drehungen: 2 });
     for (const r of neu) { const d = this.deute(r); if (d.gruppe < 0.3 && d.leer < 0.3 && d.vorschlaege[0].p > 0.4) { r.ganz = true; dazu.push(r); } delete r.lk; delete r.lf; delete r.sichten; }
     for (const r of dazu) { for (const q of r.stuecke) aus.add(q); r.stuecke = r.stuecke.map(({ x, y, w, h }) => ({ x, y, w, h })); } return [...liste.filter((r) => !aus.has(r)), ...dazu];
   }
+  /**
+   * Zweiter Blick auf jeden Fund: Das Rahmennetz sieht den Ausschnitt mit dem groben Rahmen, rückt ihn zurecht und sagt, wie gut er sitzt (r.guete, 0..1).
+   * Von Funden, die danach denselben Rahmen haben, bleibt der beste; was nirgends sitzt, fällt weg.
+   */
+  async rahme(bild, H, liste, gain, { doppelt = 0.55, min = 0.3 } = {}) {
+    const Hi = umkehr(H), A = 96, n = A * A, schau = async (L) => {
+      const o = []; for (let i = 0; i < L.length; i += 16) {
+        const t = L.slice(i, i + 16), X = new Float32Array(t.length * 4 * n), G = new Float32Array(t.length * 3), K = [];
+        t.forEach((r, j) => { const k = Math.max(r.w, r.h) * 1.6 + 4, s = entzerre(bild, Hi, r.x - k / 2, r.y - k / 2, A, A, A / k, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); K.push(k); X.set(s.d, j * 4 * n); G.set([r.w, r.h, k], 3 * j);
+          for (let y = 0; y < A; y++) if (Math.abs(y + 0.5 - A / 2) * k < (r.h / 2) * A) for (let x = 0; x < A; x++) if (Math.abs(x + 0.5 - A / 2) * k < (r.w / 2) * A) X[(4 * j + 3) * n + y * A + x] = 1; });
+        const a = (await this.rahmen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 4, A, A]), groesse: new this.ort.Tensor('float32', G, [t.length, 3]) })).rahmen.data, e = (v) => Math.exp(Math.max(-1.5, Math.min(1.5, v)));
+        t.forEach((r, j) => o.push({ x: r.x + a[5 * j] * K[j], y: r.y + a[5 * j + 1] * K[j], w: Math.max(3, r.w * e(a[5 * j + 2])), h: Math.max(3, r.h * e(a[5 * j + 3])), licht: r.licht, guete: sig(a[5 * j + 4]) }));
+      } return o;
+    };
+    const W = liste.map((r) => [{ x: r.x, y: r.y, w: r.w, h: r.h, licht: r.licht }, ...(r.wahl || []).filter((q) => deckung(kante(q), kante(r)) < GLEICH).map((q) => ({ ...q, licht: r.licht }))]); let e = await schau(W.flat()), i = 0;
+    let best = W.map((w) => { let b = e[i]; for (const _ of w) { if (e[i].guete > b.guete) b = e[i]; i++; } return b; });
+    const f = await schau(best); best = best.map((b, j) => (f[j].guete > b.guete - 0.05 ? f[j] : b)); // nochmals vom besseren Rahmen aus
+    const aus = [];
+    for (const j of best.map((_, j) => j).sort((a, b) => best[b].guete - best[a].guete)) { const b = best[j]; if (b.guete < min || aus.some((q) => deckung(kante(q), kante(b)) > doppelt)) continue; const { x, y, w, h, guete } = b; aus.push({ ...liste[j], x, y, w, h, guete }); }
+    return aus;
+  }
   ausschnitt(bild, Hi, r, gain, faktor = 1.2, n = AUS) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, n, n, n / q, gain), mm: q }; }
   /** Benennt gefundene Stücke; schreibt rohe Bewertungen r.lk, r.lf hinein. drehungen 1..4 mittelt mehrere Lagen. */
   async benenne(bild, H, liste, { gain = [1, 1, 1], drehungen = 2, melde = () => {} } = {}) {
     const mit = drehungen >= 4 ? liste.filter((r) => r.wahl) : []; // Welcher Rahmen passt: gemischt, gesehen oder geschätzt? Das Namensnetz entscheidet.
     if (mit.length) {
-      const wahl = mit.flatMap((r) => [r, ...r.wahl].map(({ x, y, w, h }) => ({ x, y, w, h, licht: r.licht }))); await this.benenne(bild, H, wahl, { gain, drehungen: 1, melde: (v) => melde(v / 2) }); const e = wahl.map((q) => this.klar(q));
-      mit.forEach((r, i) => { let b = 0; for (let j = 1; j < 3; j++) if (e[3 * i + j] > e[3 * i + b] + RAHMEN) b = j; const { x, y, w, h, bildchen } = wahl[3 * i + b]; Object.assign(r, { x, y, w, h, bildchen }); delete r.wahl; }); const m = melde; melde = (v) => m(0.5 + v / 2);
+      const W = mit.map((r) => [r, ...r.wahl].filter((q, i) => !i || deckung(kante(q), kante(r)) < GLEICH).map(({ x, y, w, h }) => ({ x, y, w, h, licht: r.licht }))), m = melde; await this.benenne(bild, H, W.flat(), { gain, drehungen: 1, melde: (v) => m(v / 2) }); melde = (v) => m(0.5 + v / 2);
+      mit.forEach((r, i) => {
+        const e = W[i].map((q) => this.klar(q)); let b = 0; e.forEach((v, j) => { if (v > e[b] + RAHMEN) b = j; }); const q = W[i][b], { x, y, w, h, bildchen } = q; Object.assign(r, { x, y, w, h, bildchen }); delete r.wahl;
+        const g = W[i].filter((o) => deckung(kante(q), kante(o)) > 0.6), mittel = (k) => q[k].map((_, i) => g.reduce((s, o) => s + o[k][i], 0) / g.length); r.neben = [mittel('lk'), mittel('lf')]; r.erst = [q.lk, q.lf];
+      });
     }
     const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = [], winkel = blick(bild, H), art = H[1] || H[3] || H[6] || H[7] ? 1 : 0.5; // nur ein Massstab: ohne Blatt geschätzt
-    for (const r of liste) for (let d = 0; d < drehungen; d++) auftr.push([r, d]);
-    for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; }
+    for (const r of liste) for (let d = r.erst ? 1 : 0; d < drehungen; d++) auftr.push([r, d]);
+    for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; if (r.erst) { [r.lk, r.lf].forEach((v, k) => r.erst[k].forEach((q, i) => { v[i] = q / drehungen; })); delete r.erst; } }
     for (let i = 0; i < auftr.length; i += 8) {
       const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length), S = new Float32Array(t.length * 3);
       t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); G[j] = r.bildchen.mm; const [bx, by] = winkel(r.x, r.y); S.set(d === 0 ? [bx, by, art] : d === 1 ? [-by, bx, art] : d === 2 ? [-bx, -by, art] : [by, -bx, art], j * 3); const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
       const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]), blick: new this.ort.Tensor('float32', S, [t.length, 3]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
       t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
     }
+    for (const r of liste) if (r.neben) { [r.lk, r.lf].forEach((v, k) => { for (let i = 0; i < v.length; i++) v[i] += NEBEN * (r.neben[k][i] - v[i]); }); delete r.neben; } // ähnliche Rahmen reden mit
     return liste;
   }
   /** Wie eindeutig ist ein benanntes Stück ein bestimmtes Teil? 0..1 */

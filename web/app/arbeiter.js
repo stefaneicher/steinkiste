@@ -14,7 +14,7 @@ let kat, erk, letzte = null, mass, video = null, live = null, folge = null, abbr
 const holeKat = async () => (kat ||= new Katalog(await (await fetch(new URL('daten/katalog.json', wurzel))).json()));
 async function holeErkenner(melde) {
   if (erk) return erk; await holeKat(); melde('Erkennung laden', 0);
-  const ort = await import('../fremd/ort/ort.wasm.min.mjs'), teile = [['fremd/ort/ort-wasm-simd-threaded.wasm', 14.8], ['netze/finder.onnx', 3], ['netze/namen.onnx', 8]], sum = teile.reduce((s, t) => s + t[1], 0); let da = 0;
+  const ort = await import('../fremd/ort/ort.wasm.min.mjs'), teile = [['fremd/ort/ort-wasm-simd-threaded.wasm', 14.8], ['netze/finder.onnx', 3], ['netze/namen.onnx', 8], ['netze/rahmen.onnx', 5.7]], sum = teile.reduce((s, t) => s + t[1], 0); let da = 0;
   const bin = [];
   for (const [p, mb] of teile) {
     const r = await fetch(new URL(p, wurzel)); if (!r.ok) throw new Error(p.endsWith('.onnx') && r.status === 404 ? 'Die Teile-Erkennung ist in dieser Fassung noch nicht eingebaut.' : 'Datei fehlt: ' + p);
@@ -22,8 +22,8 @@ async function holeErkenner(melde) {
     const a = new Uint8Array(n); let o = 0; for (const x of s) { a.set(x, o); o += x.length; } bin.push(a.buffer); da += mb;
   }
   ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = bin[0]; ort.env.wasm.wasmPaths = { mjs: new URL('fremd/ort/ort-wasm-simd-threaded.mjs', wurzel).href }; ort.env.logLevel = 'error';
-  const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, f = await ort.InferenceSession.create(new Uint8Array(bin[1]), opt), n = await ort.InferenceSession.create(new Uint8Array(bin[2]), opt);
-  return (erk = new Erkenner(ort, f, n, kat));
+  const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, f = await ort.InferenceSession.create(new Uint8Array(bin[1]), opt), n = await ort.InferenceSession.create(new Uint8Array(bin[2]), opt), g = await ort.InferenceSession.create(new Uint8Array(bin[3]), opt);
+  return (erk = new Erkenner(ort, f, n, kat, g));
 }
 /** Massstab ohne Blatt schätzen; das Netz dafür wird erst geladen, wenn es gebraucht wird. */
 async function ohneBlatt(bild, melde) {
@@ -38,7 +38,7 @@ async function werteAus(sichten, melde) {
   const e = await holeErkenner(melde), gruppen = new Map();
   for (let i = 0; i < sichten.length; i++) {
     const s = sichten[i], t = (a) => (i + a) / sichten.length; halt();
-    const { stuecke } = await e.finde(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], boden: s.boden, melde: (v) => { melde('Teile suchen', t(v * 0.6)); } }); halt();
+    const { stuecke } = await e.finde(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], boden: s.boden, genau: sichten.length <= 3, melde: (v) => { melde('Teile suchen', t(v * 0.6)); } }); halt();
     await e.benenne(s.bild, s.H, stuecke, { gain: s.gain, drehungen: sichten.length > 3 ? 1 : 4, melde: (v) => melde('Teile benennen', t(0.6 + 0.4 * v)) });
     if (!gruppen.has(s.gr || 0)) gruppen.set(s.gr || 0, []); verschmelze(gruppen.get(s.gr || 0), [stuecke]);
   }

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steinkiste, Architektur</title>
+<meta name="description" content="Wie Steinkiste aufgebaut ist: ein Kern für Web und Android, vier kleine Netze auf dem Gerät, Training mit künstlichen Bildern.">
+<meta name="theme-color" content="#ffcf1a">
+<link rel="icon" href="../symbol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../konzept/konzept.css">
+<link rel="stylesheet" href="architektur.css">
+</head>
+<body>
+<header class="kopf"><a class="marke" href="../konzept/index.html"><svg viewBox="0 0 34 26" width="34" height="26" aria-hidden="true"><path d="M2 9h30v15H2z" fill="#c81d13"/><path d="M6 4h8v5H6zM20 4h8v5h-8z" fill="#c81d13"/></svg>Steinkiste</a>
+<nav aria-label="Abschnitte"><a href="#schichten">Schichten</a><a href="#foto">Erkennung</a><a href="#netze">Netze</a><a href="#training">Training</a><a href="#betrieb">Betrieb</a></nav></header>
+<main>
+<section class="held einspaltig" id="oben"><div>
+<h1>Ein Kern, zwei Apps, vier kleine Netze</h1>
+<p>Steinkiste erkennt Steine, führt die Kiste und rechnet Baupläne direkt auf dem Gerät. Es gibt keinen eigenen Server. Web-App und Android-App benutzen denselben Programmcode.</p>
+<p class="fein">Architektur, Stand 27. Dezember 2026</p></div></section>
+
+<section id="schichten"><h2>Die Schichten</h2>
+<p>Jede Schicht kennt nur die darunter. Der Kern weiss nichts von Browser, Handy oder Bildschirm. Darum lässt er sich ohne Gerät prüfen.</p>
+<div class="stapel">
+<div class="zwei"><div><b>Browser</b><span>Installierbare Web-App, läuft nach dem ersten Laden auch ohne Netz</span></div><div><b>Android-Hülle</b><span>Zeigt dieselbe Web-App und gibt Kamera, Spracheingabe und Speichern dazu</span><code>android/</code></div></div>
+<div><b>Oberfläche</b><span>Erfassen, Kiste, Bauen, Live-Ansicht. Reines HTML, CSS und JavaScript ohne Framework</span><code>web/app/</code></div>
+<div><b>Hintergrundarbeiter</b><span>Rechnet neben der Oberfläche, damit sie bedienbar bleibt. Enthält nur Verdrahtung</span><code>web/app/arbeiter.js</code></div>
+<div class="kern"><b>Kern</b><span>Bildrechnung, Erkennung, Verfolgung im Video, Bestand, Wunschtext, Bauplaner</span><code>web/kern/</code></div>
+<div class="zwei"><div><b>Netze</b><span>Vier trainierte Dateien im Format ONNX</span><code>web/netze/</code></div><div><b>Daten</b><span>1000 Formen, 48 Farben, Stücklisten der Sets</span><code>web/daten/</code></div></div>
+</div></section>
+
+<section id="foto" class="hell"><h2>Vom Foto zur Kiste</h2>
+<p>Gelb sind die Schritte mit einem Netz. Alles andere ist gewöhnliche Rechnung.</p>
+<ol class="ablauf"><li><b>Boden messen</b><span>Ein A4-Blatt im Bild gibt Massstab, Blickwinkel und Lichtfarbe. Ab hier rechnet die App in Millimetern.</span></li>
+<li class="ki"><b>Massnetz, nur ohne Blatt</b><span>Schätzt aus dem Aussehen vieler Teile, wie gross sie sind. Daraus folgt der Massstab.</span></li>
+<li class="ki"><b>Finder</b><span>Markiert, wo Teile liegen, und zeigt von jedem Punkt zur Mitte seines Teils. So trennt er auch gleichfarbige Nachbarn.</span></li>
+<li class="ki"><b>Finder, zweiter Blick</b><span>Nur bei Haufen: nochmals mit höherer Auflösung, einmal normal und einmal um 180° gedreht.</span></li>
+<li class="ki"><b>Rahmennetz</b><span>Rückt jeden Rahmen zurecht und sagt, wie gut er sitzt. Doppelte und schlechte Funde fallen weg.</span></li>
+<li class="ki"><b>Namensnetz</b><span>Nennt Form und Farbe. Es vergleicht bis zu drei Rahmen und sieht jedes Teil in vier Drehungen.</span></li>
+<li><b>Deuten</b><span>Häufige Formen und Farben, die es wirklich gibt, zählen mehr. Weiss die App, welches Set am Boden liegt, zählt auch das.</span></li>
+<li><b>Nachfragen</b><span>Ist sich die App nicht sicher, zeigt sie Vorschläge. Du tippst auf den richtigen.</span></li>
+<li><b>Kiste</b><span>Bestand mit Anzahl, Farbe und reservierten Teilen.</span></li></ol>
+<h3 class="abstand">Foto, Video und Live unterscheiden sich im Aufwand</h3>
+<div class="rollt"><table><thead><tr><th></th><th>Foto</th><th>Video</th><th>Live</th></tr></thead><tbody>
+<tr><th scope="row">Massstab</th><td>Blatt oder Schätzung</td><td>Blatt, einmal im Film. Sonst von Hand</td><td>Blatt am Anfang</td></tr>
+<tr><th scope="row">Lage auf dem Boden</th><td>direkt vom Blatt</td><td>Merkmale von Bild zu Bild verfolgt</td><td>gleich wie im Video, in einem eigenen Arbeiter</td></tr>
+<tr><th scope="row">Bilder je Teil</th><td>1</td><td>mehrere, gemittelt</td><td>mehrere, laufend</td></tr>
+<tr><th scope="row">Zweiter Blick bei Haufen</th><td>ja</td><td>ja, ohne gedrehtes Bild</td><td>nein</td></tr>
+<tr><th scope="row">Rahmennetz</th><td>bis drei Fotos</td><td>nein</td><td>nein</td></tr>
+<tr><th scope="row">Drehungen beim Benennen</th><td>4, ab vier Fotos 1</td><td>1</td><td>1</td></tr></tbody></table></div>
+<p class="fein">Kurze Videos mit höchstens drei ausgewählten Bildern behandelt die App wie Fotos.</p></section>
+
+<section id="netze"><h2>Die vier Netze</h2>
+<p>Alle bauen auf MobileNetV4 auf, einem kleinen Bildnetz für Handys. Zusammen sind sie rund 21 MB gross. Ausgeführt werden sie mit ONNX Runtime Web auf dem Prozessor, in einem einzigen Rechenfaden.</p>
+<div class="rollt"><table><thead><tr><th>Netz</th><th>Sieht</th><th>Antwortet</th><th>Grösse</th><th>Training</th></tr></thead><tbody>
+<tr><th scope="row"><b>Finder</b></th><td>20 × 20 cm Boden, 320 oder 480 Bildpunkte breit</td><td>Karte: Teil, Naht, Weg zur Mitte, Teilgrösse</td><td>2,7 MB</td><td><code>finder.py</code></td></tr>
+<tr><th scope="row"><b>Rahmennetz</b></th><td>Ausschnitt 96 × 96 mit grobem Rahmen und Grösse in mm</td><td>besserer Rahmen und Güte von 0 bis 1</td><td>5,7 MB</td><td><code>rahmen.py</code></td></tr>
+<tr><th scope="row"><b>Namensnetz</b></th><td>Ausschnitt 144 × 144, Grösse in mm und Blickwinkel</td><td>1000 Formen, dazu «Gruppe» und «leer», und 48 Farben</td><td>8,0 MB</td><td><code>namen.py</code></td></tr>
+<tr><th scope="row"><b>Massnetz</b></th><td>Ausschnitt 112 × 112, ohne Grössenangabe</td><td>Kantenlänge, 5 bis 180 mm</td><td>5,1 MB</td><td><code>massstab.py</code></td></tr></tbody></table></div>
+<p>Das Massnetz lädt die App erst, wenn ein Foto ohne Blatt kommt.</p></section>
+
+<section id="training" class="hell"><h2>Wie die Netze lernen</h2>
+<p>Gelernt wird vorher auf einem Rechner, mit PyTorch. Auf dem Handy lernt die App nichts dazu. Fotos von echten Haufen dienen nur zum Prüfen.</p>
+<ol class="ablauf"><li><b>3D-Formen</b><span>1000 Teile aus der LDraw-Sammlung, Häufigkeiten von Rebrickable</span><code>klassen.py</code></li>
+<li><b>Szenen zeichnen</b><span>Teile fallen auf Böden oder füllen ganze Kisten, mit Licht, Schatten und Kamerafehlern</span><code>gen.py</code> <code>sz.c</code></li>
+<li><b>Lösung dazu</b><span>Der Rechner hat jedes Teil selbst hingelegt und kennt darum Ort, Form und Farbe</span><code>mkdata.py</code></li>
+<li class="ki"><b>Netze trainieren</b><span>Start mit frei verfügbarem Vorwissen über Bilder, danach nur eigene Bilder</span></li>
+<li><b>Messen</b><span>Auf künstlichen Fotos und auf echten Fotos mit von Hand bestimmten Teilen</span></li>
+<li><b>Ausgeben</b><span>Als ONNX, Gewichte in 16 Bit gespeichert</span><code>ausgabe.py</code></li></ol>
+<p>Ein neues Netz kommt nur in die App, wenn es auf den echten Fotos im Mittel mehrerer Durchgänge nicht schlechter ist als das bisherige. Einzelne Durchgänge schwanken um mehrere Teile.</p></section>
+
+<section id="bauen"><h2>Bauplaner und freie Entwürfe</h2>
+<p>Der Bauplaner ist keine KI. Er macht aus einer Vorlage ein Raster aus Noppen und Platten, füllt es Lage um Lage mit Steinen aus der Kiste und prüft, ob alles zusammenhält und steht. Schwache Stellen baut er um.</p>
+<p>Für Wünsche ohne Vorlage kann Claude eine Form aus Kästen vorschlagen. Das ist freiwillig und braucht einen eigenen API-Schlüssel. Der Kern prüft den Vorschlag und baut ihn mit demselben Planer.</p></section>
+
+<section id="betrieb" class="hell"><h2>Daten, Auslieferung und Prüfung</h2>
+<div class="ziele"><article><h3>Was bleibt wo?</h3><p>Die Kiste und die Einstellungen liegen im Speicher des Browsers oder der App. Fotos und Videos verlassen das Gerät nie. Nur ein freier Entwurf schickt den Wunschtext und eine Zusammenfassung der Steine an Claude.</p></article>
+<article><h3>Ohne Netz</h3><p>Ein Service Worker (<code>sw.js</code>) behält die App auf dem Gerät. Netze und andere grosse Dateien kommen aus diesem Speicher, bis eine neue Version erscheint.</p></article>
+<article><h3>Vom Quelltext zur App</h3><p>Nach jeder Änderung auf <code>main</code> prüft GitHub Actions den Kern, packt die Web-App, stellt sie auf GitHub Pages und baut daraus die Android-App. Trainiert wird dort nicht.</p></article>
+<article><h3>Wie geprüft wird</h3><p>37 automatische Prüfungen decken Massstab, Verfolgung, Zählen, Bestand und alle Bauvorlagen ab. Wie gut jedes Teil erkannt wird, steht auf der <a href="../genau/index.html">Seite zur Genauigkeit</a>.</p></article></div>
+<h3 class="abstand">Wo es heute klemmt</h3>
+<ul><li><strong>Tempo.</strong> Ein Foto einer vollen Kiste mit über 500 Funden braucht auf dem Testrechner rund anderthalb Minuten. Auf Handys ist noch nicht gemessen.</li>
+<li><strong>Haufen.</strong> Übereinander liegende Teile findet die App nur zum Teil, und sie fragt noch viel zu oft nach.</li>
+<li><strong>Lernen aus Antworten.</strong> Bestätigte Teile verbessern die Kiste, aber noch nicht die Netze.</li></ul></section>
+</main>
+<footer><p><a href="../index.html">App</a> <a href="../konzept/index.html">Konzept</a> <a href="../genau/index.html">Genauigkeit</a> <a href="https://github.com/stefaneicher/steinkiste">Quelltext</a></p>
+<p>Steinkiste ist ein privates Projekt und gehört nicht zur LEGO Gruppe, die es weder unterstützt noch autorisiert. LEGO® ist eine Marke der LEGO Gruppe. Teileformen: <a href="https://www.ldraw.org">LDraw.org</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, bearbeitet. Teile- und Setdaten: <a href="https://rebrickable.com">Rebrickable.com</a>. Bodenbilder: ambientCG, CC0.</p></footer>
+</body>
+</html>

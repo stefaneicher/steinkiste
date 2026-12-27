@@ -22,3 +22,6 @@ if __name__=='__main__':
     if 'mass' in sys.argv:
         from massstab import Massnetz
         n=Massnetz();n.load_state_dict(torch.load('mass.pt'));aus(n,(torch.zeros(2,3,112,112),),z+'/mass.onnx',['bild'],['groesse'],{'bild':{0:'n'},'groesse':{0:'n'}})
+    if 'rahmen' in sys.argv:
+        from rahmen import Rahmen
+        n=Rahmen();n.load_state_dict(torch.load('rahmen.pt'));aus(n,(torch.zeros(2,4,96,96),torch.ones(2,3)*20),z+'/rahmen.onnx',['bild','groesse'],['rahmen'],{'bild':{0:'n'},'groesse':{0:'n'},'rahmen':{0:'n'}})

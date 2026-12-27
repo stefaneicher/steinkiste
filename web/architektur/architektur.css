@@ -1,0 +1,12 @@
+.held.einspaltig{grid-template-columns:minmax(0,1fr)}
+.abstand{margin-top:34px}
+code{font:500 14px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.stapel{display:grid;gap:26px;margin-top:26px;max-width:860px}
+.stapel>div:not(.zwei),.stapel .zwei>div{background:var(--pan);border-radius:8px;padding:14px 18px;position:relative}
+.stapel .zwei{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;position:relative}
+.stapel b{display:block;font-weight:500;font-size:19px}.stapel span{display:block;color:var(--soft);font-size:16px;line-height:1.4}.stapel code{display:block;margin-top:4px}
+.stapel>div.kern:not(.zwei){background:var(--yel);color:#17150f}.stapel .kern span{color:#17150f}
+.stapel>div:not(:last-child)::after{content:"";position:absolute;left:50%;bottom:-17px;width:9px;height:9px;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateX(-50%) rotate(45deg)}
+.ablauf code{display:inline-block;margin:6px 8px 0 0}
+td,tbody th{min-width:110px}tbody th b{font-weight:500}
+@media(max-width:560px){.stapel .zwei{grid-template-columns:minmax(0,1fr)}}
