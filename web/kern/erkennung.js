@@ -80,7 +80,7 @@ export function einfarbig(bild, Hi, r, a, gain) {
 /** Gilt ein Vorschlag ohne Nachfrage? Bei diesen Schwellen stimmen Form und Farbe zusammen in rund vier von fünf Fällen. */
 export const sicher = (d) => d.vorschlaege[0].p > 0.75 && d.pFarbe > 0.7;
 /** Unter 40 % stimmt der Name fast nie, oft ist es gar kein Teil (Prüffotos: 4 von 60 richtig, 36 kein Teil). Solche Funde zählen nicht mit. */
-export const unklar = (d) => d.vorschlaege[0].p < 0.4;
+export const unklar = (d) => d.vorschlaege[0].p < (d.einzeln ? 0.6 : 0.4); // einzeln: im Haufen nur bei einem von zwei Blicken gesehen
 /**
  * Das Licht ist selten überall gleich: das Blatt liegt am Fenster, die Teile unter der Lampe. Der freie Boden rund um ein Teil
  * zeigt, wie hell und wie farbig es dort ist. Gibt eine Funktion (x, y) → Faktoren für R, G, B zurück; 1 = Licht wie beim Blatt.
@@ -111,8 +111,8 @@ export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen, rahmen (darf fehlen): Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat, rahmen = null) { this.rahmen = rahmen; this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
   /** Karte des Bodens mit fp Punkten je mm: F Teil, K Teil ohne Naht, M Mitte, S Grösse des Teils, zu dem ein Punkt gehört. */
-  async karte(bild, H, Hi, B, fp, gain, melde = () => {}, doppelt = false) {
-    const kachel = Math.round((200 * fp) / 32) * 32, schritt = kachel - 64, k = kachel / 2, m = 24, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * fp) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * fp) / 32) * 32, w = W / 2, h = HH / 2, wh = w * h, kk = k * k;
+  async karte(bild, H, Hi, B, fp, gain, melde = () => {}, doppelt = false, m = 24) {
+    const kachel = Math.round((200 * fp) / 32) * 32, schritt = kachel - 64, k = kachel / 2, x0 = B.x0 - m, y0 = B.y0 - m, W = Math.ceil(((B.x1 - B.x0 + 2 * m) * fp) / 32) * 32, HH = Math.ceil(((B.y1 - B.y0 + 2 * m) * fp) / 32) * 32, w = W / 2, h = HH / 2, wh = w * h, kk = k * k;
     const F = new Float32Array(wh), K = new Float32Array(wh), M = new Float32Array(2 * wh), S = new Float32Array(2 * wh), T = [], R = 16, start = (n) => { const o = []; for (let i = 0; ; i += schritt) { o.push(Math.max(0, Math.min(i, n - kachel))); if (i + kachel >= n) return o; } };
     for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
     let fertig = 0;
@@ -136,13 +136,21 @@ export class Erkenner {
     });
     return { F, K, M, S, w, h, x0, y0, z: 2 / fp };
   }
+  /** Sucht und benennt. Im Haufen zweimal mit verschobenen Kacheln: Was nur knapp erkannt wird, kippt sonst je nach Lage der Kacheln. */
+  async erkenne(bild, H, { gain, drehungen = 4, melde = () => {}, ...o } = {}) {
+    const suche = (versatz, a, b) => this.finde(bild, H, { gain, versatz, ...o, melde: (v) => melde('Teile suchen', a + (b - a) * v) });
+    const nenne = async (f, a, b) => { await this.benenne(bild, H, f.stuecke, { gain, drehungen, melde: (v) => melde('Teile benennen', a + (b - a) * v) }); return f; };
+    const f = await suche(0, 0, 0.3), zweimal = f.haufen && o.genau !== false; await nenne(f, 0.3, zweimal ? 0.5 : 1);
+    if (zweimal) f.stuecke = verbinde(f.stuecke, (await nenne(await suche(ZWEIT, 0.5, 0.8), 0.8, 1)).stuecke);
+    return f;
+  }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
-  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld, genau = fein } = {}) {
+  async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld, genau = fein, versatz = 0 } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     let k = await this.karte(bild, H, Hi, B, FP, gain, (v) => melde(v)), S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S);
     let haufen = false; if (fein) { // Haufen: Liegt viel dicht an dicht und ist das Foto scharf genug, lohnt sich ein genauerer Blick
       const je = new Map(); let alle = 0; for (const s of S) { alle += s.mm2; const q = je.get(s.haufen) || [0, 0]; q[0]++; q[1] += s.mm2; je.set(s.haufen, q); } let eng = 0; for (const [n, f] of je.values()) if (n >= 5) eng += f;
-      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { haufen = true; k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v), genau); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
+      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { haufen = true; k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v), genau, 24 + versatz); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
     }
     const { F, K, w, h, x0, y0 } = k;
     const z = k.z, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
@@ -156,7 +164,7 @@ export class Erkenner {
     }
     // Probe-Rahmen nur im Haufen: Zwischen verstreuten Teilen finden sie eher Muster im Boden.
     if (this.rahmen && genau) { const f = await this.rahme(bild, H, o, gain, { karte: haufen ? k : null }); o.length = 0; o.push(...f.filter((r) => !leer(r))); }
-    return { stuecke: this.namen ? await this.fuege(bild, H, o, gain, bekannt) : o, feld: B, karte: { F, K, w, h, x0, y0, z } };
+    return { stuecke: this.namen ? await this.fuege(bild, H, o, gain, bekannt) : o, feld: B, haufen, karte: { F, K, w, h, x0, y0, z } };
   }
   /**
    * Der Finder zerlegt lange oder gelochte Teile manchmal in Stücke. Hängen Stücke zusammen, wird auch das Ganze angeschaut:
@@ -267,6 +275,14 @@ export function bestaetigt(alle, sichten, anteil = 0.34) {
   for (const r of L) { const A = r.w * r.h; if (!o.some((q) => { const x = Math.min(r.x + r.w / 2, q.x + q.w / 2) - Math.max(r.x - r.w / 2, q.x - q.w / 2), y = Math.min(r.y + r.h / 2, q.y + q.h / 2) - Math.max(r.y - r.h / 2, q.y - q.h / 2); return x > 0 && y > 0 && x * y > 0.6 * Math.min(A, q.w * q.h) && Math.max(A, q.w * q.h) < 6 * Math.min(A, q.w * q.h) && (r.sichten || 1) < (q.sichten || 1); })) o.push(r); }
   return o;
 }
+const ZWEIT = 11; // so viele mm sind die Kacheln beim zweiten Blick verschoben
+/** Zwei Blicke auf dasselbe Bild: Gleiche Rahmen werden ein Fund mit gemittelten Bewertungen, der besser sitzende Rahmen bleibt. Einzelne Funde bleiben, wenn sie keinem anderen in die Quere kommen. */
+export function verbinde(A, B) {
+  const frei = new Set(B), o = [], m = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+  for (const a of A) { let q = null, v = 0.65; for (const b of frei) { const i = deckung(kante(a), kante(b)); if (i > v) { v = i; q = b; } } if (!q) { o.push({ ...a, einzeln: true }); continue; } frei.delete(q); o.push({ ...((q.guete || 0) > (a.guete || 0) ? q : a), lk: m(a.lk, q.lk), lf: m(a.lf, q.lf) }); }
+  for (const b of frei) if (!o.some((a) => deckung(kante(a), kante(b)) > 0.45)) o.push({ ...b, einzeln: true });
+  return o;
+}
 /** Dasselbe Teil aus mehreren Bildern: nach Ort zusammenführen, Bewertungen mitteln. */
 export function verschmelze(alle, listen) {
   for (const L of listen) {
@@ -275,7 +291,7 @@ export function verschmelze(alle, listen) {
       let best = null, bd = 1e9;
       for (const o of frei) { const d = gleicherOrt(o, r); if (d !== null && d < bd) { bd = d; best = o; } }
       if (!best) { alle.push(r); continue; }
-      frei.delete(best); const a = best.sichten || 1, b = r.sichten || 1, wa = a * (best.rand ? 0.2 : 1), wb = b * (r.rand ? 0.2 : 1), t = wb / (wa + wb);
+      frei.delete(best); delete best.einzeln; const a = best.sichten || 1, b = r.sichten || 1, wa = a * (best.rand ? 0.2 : 1), wb = b * (r.rand ? 0.2 : 1), t = wb / (wa + wb);
       if (best.lk && r.lk) { for (let i = 0; i < best.lk.length; i++) best.lk[i] += (r.lk[i] - best.lk[i]) * t; for (let i = 0; i < best.lf.length; i++) best.lf[i] += (r.lf[i] - best.lf[i]) * t; }
       for (const k of ['x', 'y', 'w', 'h']) best[k] += (r[k] - best[k]) * t; if (r.bildchen && (r.dichte || 0) > (best.dichte || 0) * 1.1 && !r.rand) { best.bildchen = r.bildchen; best.dichte = r.dichte; } if (r.ganz) { best.ganz = true; best.stuecke = [...(best.stuecke || []), ...r.stuecke]; } best.rand = best.rand && r.rand; best.sichten = a + b;
     }

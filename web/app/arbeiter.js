@@ -41,8 +41,7 @@ async function werteAus(sichten, melde) {
   const e = await holeErkenner(melde), gruppen = new Map();
   for (let i = 0; i < sichten.length; i++) {
     const s = sichten[i], t = (a) => (i + a) / sichten.length; halt();
-    const { stuecke } = await e.finde(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], boden: s.boden, genau: sichten.length <= 3, melde: (v) => { melde('Teile suchen', t(v * 0.6)); } }); halt();
-    await e.benenne(s.bild, s.H, stuecke, { gain: s.gain, drehungen: sichten.length > 3 ? 1 : 4, melde: (v) => melde('Teile benennen', t(0.6 + 0.4 * v)) });
+    const { stuecke } = await e.erkenne(s.bild, s.H, { gain: s.gain, ausser: s.blatt ? [s.blatt] : [], boden: s.boden, genau: sichten.length <= 3, drehungen: sichten.length > 3 ? 1 : 4, melde: (text, v) => { melde(text, t(v)); halt(); } }); halt();
     if (!gruppen.has(s.gr || 0)) gruppen.set(s.gr || 0, []); verschmelze(gruppen.get(s.gr || 0), [stuecke]);
   }
   for (const [g, L] of gruppen) { const S = sichten.filter((s) => (s.gr || 0) === g); if (S.length > 2) gruppen.set(g, bestaetigt(L, S)); }
@@ -55,7 +54,7 @@ async function werteAus(sichten, melde) {
 }
 function deuteAlle(setTeile) {
   const m = setTeile && new Map(setTeile);
-  return letzte.alle.map((r, i) => { const d = erk.deute(r, { setTeile: m }), b = r.bildchen, n = b.w * b.h, p = new Uint8ClampedArray(n * 4); for (let k = 0; k < n; k++) { p[k * 4] = b.d[k] * 255; p[k * 4 + 1] = b.d[k + n] * 255; p[k * 4 + 2] = b.d[k + 2 * n] * 255; p[k * 4 + 3] = 255; } return { i, x: r.x, y: r.y, w: r.w, h: r.h, rand: r.rand, sichten: r.sichten, dichte: r.dichte, bild: p, ...d }; })
+  return letzte.alle.map((r, i) => { const d = erk.deute(r, { setTeile: m }), b = r.bildchen, n = b.w * b.h, p = new Uint8ClampedArray(n * 4); for (let k = 0; k < n; k++) { p[k * 4] = b.d[k] * 255; p[k * 4 + 1] = b.d[k + n] * 255; p[k * 4 + 2] = b.d[k + 2 * n] * 255; p[k * 4 + 3] = 255; } return { i, x: r.x, y: r.y, w: r.w, h: r.h, rand: r.rand, sichten: r.sichten, dichte: r.dichte, einzeln: r.einzeln, bild: p, ...d }; })
     .filter((r) => r.leer < 0.5 && !(letzte.streng && r.sichten < 2 && r.gruppe <= 0.5 && r.vorschlaege[0].p < 0.35) && // im Video nur einmal gesehen und undeutlich: meist Schrift, Schatten oder Verwischtes
       !(r.rand && r.sichten < 2 && r.vorschlaege[0].p < 0.5));
 }

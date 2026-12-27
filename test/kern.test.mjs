@@ -134,6 +134,7 @@ test('Massstab ohne Blatt: einige Teile überstimmen die Ausreisser', async () =
 test('Einstufung: sicher, bitte prüfen, unklar', async () => {
   const { sicher, unklar } = await import('../web/kern/erkennung.js'), d = (p, pFarbe = 0.9) => ({ vorschlaege: [{ form: 1, p }], pFarbe });
   assert.ok(sicher(d(0.8)) && !unklar(d(0.8))); assert.ok(!sicher(d(0.8, 0.5)) && !unklar(d(0.8, 0.5))); assert.ok(!sicher(d(0.5)) && !unklar(d(0.5))); assert.ok(!sicher(d(0.39)) && unklar(d(0.39)));
+  assert.equal(unklar(d(0.5)), false); assert.equal(unklar({ ...d(0.5), einzeln: true }), true); assert.equal(unklar({ ...d(0.65), einzeln: true }), false);
 });
 
 test('Pakete rechnen nebeneinander, werden aber der Reihe nach verarbeitet', async () => {
@@ -144,4 +145,10 @@ test('Pakete rechnen nebeneinander, werden aber der Reihe nach verarbeitet', asy
     assert.deepEqual(aus, Array.from({ length: 9 }, (_, i) => [i, i * i])); assert.equal(hoechst > 1, breite === 3);
   }
   await assert.rejects(pakete(5, 3, async (i) => { if (i === 2) throw new Error('kaputt'); }, () => {}), /kaputt/);
+});
+
+test('Zwei Blicke: gleiche Rahmen werden ein Fund, einzelne bleiben, störende fallen weg', async () => {
+  const { verbinde } = await import('../web/kern/erkennung.js'), r = (x, guete, l, w = 20) => ({ x, y: 0, w, h: 20, guete, lk: [l, 0], lf: [l] });
+  const o = verbinde([r(0, 0.8, 1), r(100, 0.7, 5)], [r(1, 0.9, 3), r(106, 0.9, 9), r(200, 0.6, 7)]);
+  assert.deepEqual(o.map((q) => [q.x, !!q.einzeln]), [[1, false], [100, true], [200, true]]); assert.deepEqual(o[0].lk, [2, 0]); assert.deepEqual(o[0].lf, [2]); // 106 deckt 100 zur Hälfte: weder dasselbe Teil noch ein neues
 });
