@@ -8,9 +8,10 @@ import { Massschaetzer } from '../kern/massnetz.js';
 import { plane } from '../kern/bau.js';
 import { art, formVon } from '../kern/modelle.js';
 import { formAusEntwurf } from '../kern/entwurf.js';
+import { Netze, kerne } from './netze.js';
 
 const wurzel = new URL('../', import.meta.url);
-let kat, erk, letzte = null, mass, video = null, live = null, folge = null, abbruch = false;
+let kat, erk, lade, letzte = null, mass, video = null, live = null, folge = null, abbruch = false;
 const holeKat = async () => (kat ||= new Katalog(await (await fetch(new URL('daten/katalog.json', wurzel))).json()));
 async function holeErkenner(melde) {
   if (erk) return erk; await holeKat(); melde('Erkennung laden', 0);
@@ -22,13 +23,15 @@ async function holeErkenner(melde) {
     const a = new Uint8Array(n); let o = 0; for (const x of s) { a.set(x, o); o += x.length; } bin.push(a.buffer); da += mb;
   }
   ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = bin[0]; ort.env.wasm.wasmPaths = { mjs: new URL('fremd/ort/ort-wasm-simd-threaded.mjs', wurzel).href }; ort.env.logLevel = 'error';
-  const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, f = await ort.InferenceSession.create(new Uint8Array(bin[1]), opt), n = await ort.InferenceSession.create(new Uint8Array(bin[2]), opt), g = await ort.InferenceSession.create(new Uint8Array(bin[3]), opt);
+  lade = (_, b) => ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+  if (kerne() > 1) try { const v = await Netze.starte(kerne(), bin[0]); lade = (name, b) => v.lade(name, b); } catch { /* dann rechnet dieser Arbeiter selbst */ }
+  const f = await lade('finder', bin[1]), n = await lade('namen', bin[2]), g = await lade('rahmen', bin[3]);
   return (erk = new Erkenner(ort, f, n, kat, g));
 }
 /** Massstab ohne Blatt schätzen; das Netz dafür wird erst geladen, wenn es gebraucht wird. */
 async function ohneBlatt(bild, melde) {
   const e = await holeErkenner(melde);
-  if (mass === undefined) try { const r = await fetch(new URL('netze/mass.onnx', wurzel)); mass = r.ok ? new Massschaetzer(e, await e.ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' })) : null; } catch { return null; }
+  if (mass === undefined) try { const r = await fetch(new URL('netze/mass.onnx', wurzel)); mass = r.ok ? new Massschaetzer(e, await lade('mass', await r.arrayBuffer())) : null; } catch { return null; }
   if (!mass) return null; const s = await mass.schaetze(bild, (w) => { melde('Grösse der Teile schätzen', w); if (abbruch) throw new Error('abgebrochen'); }); if (!s) return null;
   const m = s.massstab, H = [1 / m, 0, 0, 0, 1 / m, 0, 0, 0, 1]; melde('Licht einschätzen', 1); return { bild, H, gain: await mass.licht(bild, H, halt), blatt: null, geschaetzt: true };
 }

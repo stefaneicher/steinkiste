@@ -135,3 +135,13 @@ test('Einstufung: sicher, bitte prüfen, unklar', async () => {
   const { sicher, unklar } = await import('../web/kern/erkennung.js'), d = (p, pFarbe = 0.9) => ({ vorschlaege: [{ form: 1, p }], pFarbe });
   assert.ok(sicher(d(0.8)) && !unklar(d(0.8))); assert.ok(!sicher(d(0.8, 0.5)) && !unklar(d(0.8, 0.5))); assert.ok(!sicher(d(0.5)) && !unklar(d(0.5))); assert.ok(!sicher(d(0.39)) && unklar(d(0.39)));
 });
+
+test('Pakete rechnen nebeneinander, werden aber der Reihe nach verarbeitet', async () => {
+  const { pakete } = await import(new URL('../web/kern/erkennung.js', import.meta.url));
+  for (const breite of [undefined, 1, 3]) {
+    const aus = []; let offen = 0, hoechst = 0;
+    await pakete(9, breite, async (i) => { hoechst = Math.max(hoechst, ++offen); await new Promise((g) => setTimeout(g, (9 - i) * 2)); offen--; return i * i; }, (i, r) => aus.push([i, r]));
+    assert.deepEqual(aus, Array.from({ length: 9 }, (_, i) => [i, i * i])); assert.equal(hoechst > 1, breite === 3);
+  }
+  await assert.rejects(pakete(5, 3, async (i) => { if (i === 2) throw new Error('kaputt'); }, () => {}), /kaputt/);
+});

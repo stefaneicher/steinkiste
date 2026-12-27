@@ -24,7 +24,7 @@
 <div class="stapel">
 <div class="zwei"><div><b>Browser</b><span>Installierbare Web-App, läuft nach dem ersten Laden auch ohne Netz</span></div><div><b>Android-Hülle</b><span>Zeigt dieselbe Web-App und gibt Kamera, Spracheingabe und Speichern dazu</span><code>android/</code></div></div>
 <div><b>Oberfläche</b><span>Erfassen, Kiste, Bauen, Live-Ansicht. Reines HTML, CSS und JavaScript ohne Framework</span><code>web/app/</code></div>
-<div><b>Hintergrundarbeiter</b><span>Rechnet neben der Oberfläche, damit sie bedienbar bleibt. Enthält nur Verdrahtung</span><code>web/app/arbeiter.js</code></div>
+<div><b>Hintergrundarbeiter</b><span>Rechnet neben der Oberfläche, damit sie bedienbar bleibt. Enthält nur Verdrahtung und verteilt die Netze auf mehrere Kerne</span><code>web/app/arbeiter.js</code></div>
 <div class="kern"><b>Kern</b><span>Bildrechnung, Erkennung, Verfolgung im Video, Bestand, Wunschtext, Bauplaner</span><code>web/kern/</code></div>
 <div class="zwei"><div><b>Netze</b><span>Vier trainierte Dateien im Format ONNX</span><code>web/netze/</code></div><div><b>Daten</b><span>1000 Formen, 48 Farben, Stücklisten der Sets</span><code>web/daten/</code></div></div>
 </div>
@@ -80,9 +80,9 @@
 <div class="ziele"><article><h3>Was bleibt wo?</h3><p>Die Kiste und die Einstellungen liegen im Speicher des Browsers oder der App. Fotos und Videos verlassen das Gerät nie. Nur ein freier Entwurf schickt den Wunschtext und eine Zusammenfassung der Steine an Claude.</p></article>
 <article><h3>Ohne Netz</h3><p>Ein Service Worker (<code>sw.js</code>) behält die App auf dem Gerät. Netze und andere grosse Dateien kommen aus diesem Speicher, bis eine neue Version erscheint.</p></article>
 <article><h3>Vom Quelltext zur App</h3><p>Nach jeder Änderung auf <code>main</code> prüft GitHub Actions den Kern, packt die Web-App, stellt sie auf GitHub Pages und baut daraus die Android-App. Trainiert wird dort nicht.</p></article>
-<article><h3>Wie geprüft wird</h3><p>38 automatische Prüfungen decken Massstab, Verfolgung, Zählen, Bestand und alle Bauvorlagen ab. Wie gut jedes Teil erkannt wird, steht auf der <a href="../genau/index.html">Seite zur Genauigkeit</a>.</p></article></div>
+<article><h3>Wie geprüft wird</h3><p>39 automatische Prüfungen decken Massstab, Verfolgung, Zählen, Bestand und alle Bauvorlagen ab. Wie gut jedes Teil erkannt wird, steht auf der <a href="../genau/index.html">Seite zur Genauigkeit</a>.</p></article></div>
 <h3 class="abstand">Wo es heute klemmt</h3>
-<ul><li><strong>Tempo.</strong> Ein Foto einer vollen Kiste mit über 500 Funden braucht auf dem Testrechner anderthalb bis zwei Minuten. Auf Handys ist noch nicht gemessen.</li>
+<ul><li><strong>Tempo.</strong> Ein Foto einer vollen Kiste mit über 500 Funden braucht auf dem Testrechner knapp eine Minute. Die Netze rechnen dafür auf bis zu vier Prozessorkernen nebeneinander, auf schwachen Geräten auf einem. Auf Handys ist noch nicht gemessen.</li>
 <li><strong>Haufen.</strong> Übereinander liegende Teile findet die App nur zum Teil, und sie fragt noch viel zu oft nach.</li>
 <li><strong>Lernen aus Antworten.</strong> Bestätigte Teile verbessern die Kiste, aber noch nicht die Netze.</li></ul></section>
 </main>

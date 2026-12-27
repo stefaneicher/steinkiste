@@ -102,6 +102,11 @@ export function lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, blatt, boden = null
 export function haeufigkeit(n) {
   const s = (e) => n.reduce((a, v) => a + v ** e, 0), a = s(0.4), b = s(0.85), l = n.map((v) => Math.log(v / (0.5 * v ** 0.4 / a + 0.5 * v ** 0.85 / b))), m = l.reduce((x, y) => x + y, 0) / l.length; return l.map((v) => v - m);
 }
+/** Rechnet n Pakete: los(i) startet eines, fertig(i, ergebnis) verarbeitet es, immer der Reihe nach. breite: so viele laufen nebeneinander. */
+export async function pakete(n, breite, los, fertig) {
+  const L = []; let a = 0; const start = () => { const p = los(a++); p.catch(() => {}); L.push(p); };
+  for (let i = 0; i < n; i++) { while (a < n && L.length < (breite > 1 ? breite + 1 : 1)) start(); fertig(i, await L.shift()); }
+}
 export class Erkenner {
   /** ort: ONNX-Laufzeit; finder, namen, rahmen (darf fehlen): Sitzungen; kat: Katalog */
   constructor(ort, finder, namen, kat, rahmen = null) { this.rahmen = rahmen; this.ort = ort; this.finder = finder; this.namen = namen; this.kat = kat; this.lg = haeufigkeit(kat.formen.map((k) => k.n)); }
@@ -111,21 +116,24 @@ export class Erkenner {
     const F = new Float32Array(wh), K = new Float32Array(wh), M = new Float32Array(2 * wh), S = new Float32Array(2 * wh), T = [], R = 16, start = (n) => { const o = []; for (let i = 0; ; i += schritt) { o.push(Math.max(0, Math.min(i, n - kachel))); if (i + kachel >= n) return o; } };
     for (const ty of start(HH)) for (const tx of start(W)) T.push([tx, ty]);
     let fertig = 0;
-    for (const [tx, ty] of T) {
-      const s = entzerre(bild, Hi, x0 + tx / fp, y0 + ty / fp, kachel, kachel, fp, gain); let gut = 0; for (const v of s.ok) gut += v; melde(++fertig / T.length);
-      if (gut < kachel * kachel * 0.02) continue;
-      const lauf = async (d) => (await this.finder.run({ bild: new this.ort.Tensor('float32', d, [1, 3, kachel, kachel]) })).karte.data, a = Float32Array.from(await lauf(s.d));
+    await pakete(T.length, this.finder.breite, async (nr) => {
+      const [tx, ty] = T[nr], s = entzerre(bild, Hi, x0 + tx / fp, y0 + ty / fp, kachel, kachel, fp, gain); let gut = 0; for (const v of s.ok) gut += v;
+      if (gut < kachel * kachel * 0.02) return null;
+      const lauf = async (d) => (await this.finder.run({ bild: new this.ort.Tensor('float32', d, [1, 3, kachel, kachel]) })).karte.data, erst = lauf(s.d), a = Float32Array.from(await erst);
       if (doppelt) { // um 180° gedreht nochmals anschauen und mitteln: ruhigere Mitten und Rahmen
         const q = kachel * kachel, D = new Float32Array(3 * q); for (let c = 0; c < 3; c++) for (let i = 0; i < q; i++) D[c * q + i] = s.d[c * q + q - 1 - i];
         const b = await lauf(D); for (let c = 0; c < 6; c++) { const v = c === 2 || c === 3 ? -1 : 1; for (let i = 0; i < kk; i++) a[c * kk + i] = (a[c * kk + i] + v * b[c * kk + kk - 1 - i]) / 2; } // Karten 2 und 3 sind Wege: gedreht zeigen sie andersherum
       }
+      return [a, s.ok];
+    }, (nr, r) => {
+      melde(++fertig / T.length); if (!r) return; const [tx, ty] = T[nr], [a, da] = r;
       for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) {
         const gx = tx / 2 + x, gy = ty / 2 + y; if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
         if ((x < R && tx > 0) || (y < R && ty > 0) || (x >= k - R && tx + kachel < W) || (y >= k - R && ty + kachel < HH)) continue; // Ränder der Kachel gehören der Nachbarkachel
-        if (!s.ok[2 * y * kachel + 2 * x]) continue; const g = gy * w + gx, i = y * k + x, p = sig(a[i]);
+        if (!da[2 * y * kachel + 2 * x]) continue; const g = gy * w + gx, i = y * k + x, p = sig(a[i]);
         if (p > F[g]) { F[g] = p; K[g] = sig(a[kk + i]); M[g] = gx + 32 * a[2 * kk + i]; M[wh + g] = gy + 32 * a[3 * kk + i]; S[g] = 16 * Math.exp(a[4 * kk + i]); S[wh + g] = 16 * Math.exp(a[5 * kk + i]); }
       }
-    }
+    });
     return { F, K, M, S, w, h, x0, y0, z: 2 / fp };
   }
   /** Sucht Teile auf dem Boden. H bildet Bildpixel auf mm ab. */
@@ -172,13 +180,15 @@ export class Erkenner {
    */
   async rahme(bild, H, liste, gain, { doppelt = 0.55, min = 0.3, karte = null } = {}) {
     const Hi = umkehr(H), A = 96, n = A * A, schau = async (L) => {
-      const o = []; for (let i = 0; i < L.length; i += 16) {
-        const t = L.slice(i, i + 16), X = new Float32Array(t.length * 4 * n), G = new Float32Array(t.length * 3), K = [];
+      const o = [], je = []; await pakete(Math.ceil(L.length / 16), this.rahmen.breite, async (nr) => {
+        const t = L.slice(nr * 16, nr * 16 + 16), X = new Float32Array(t.length * 4 * n), G = new Float32Array(t.length * 3), K = [];
         t.forEach((r, j) => { const k = Math.max(r.w, r.h) * 1.6 + 4, s = entzerre(bild, Hi, r.x - k / 2, r.y - k / 2, A, A, A / k, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); K.push(k); X.set(s.d, j * 4 * n); G.set([r.w, r.h, k], 3 * j);
           for (let y = 0; y < A; y++) if (Math.abs(y + 0.5 - A / 2) * k < (r.h / 2) * A) for (let x = 0; x < A; x++) if (Math.abs(x + 0.5 - A / 2) * k < (r.w / 2) * A) X[(4 * j + 3) * n + y * A + x] = 1; });
-        const a = (await this.rahmen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 4, A, A]), groesse: new this.ort.Tensor('float32', G, [t.length, 3]) })).rahmen.data, e = (v) => Math.exp(Math.max(-1.5, Math.min(1.5, v)));
+        je[nr] = [t, K]; return (await this.rahmen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 4, A, A]), groesse: new this.ort.Tensor('float32', G, [t.length, 3]) })).rahmen.data;
+      }, (nr, a) => {
+        const [t, K] = je[nr], e = (v) => Math.exp(Math.max(-1.5, Math.min(1.5, v)));
         t.forEach((r, j) => o.push({ x: r.x + a[5 * j] * K[j], y: r.y + a[5 * j + 1] * K[j], w: Math.max(3, r.w * e(a[5 * j + 2])), h: Math.max(3, r.h * e(a[5 * j + 3])), licht: r.licht, guete: sig(a[5 * j + 4]) }));
-      } return o;
+      }); return o;
     };
     const W = liste.map((r) => [{ x: r.x, y: r.y, w: r.w, h: r.h, licht: r.licht }, ...(r.wahl || []).filter((q) => deckung(kante(q), kante(r)) < GLEICH).map((q) => ({ ...q, licht: r.licht }))]); let e = await schau(W.flat()), i = 0;
     let best = W.map((w) => { let b = e[i]; for (const _ of w) { if (e[i].guete > b.guete) b = e[i]; i++; } return b; });
@@ -211,12 +221,14 @@ export class Erkenner {
     const Hi = umkehr(H), n = 3 * AUS * AUS, auftr = [], winkel = blick(bild, H), art = H[1] || H[3] || H[6] || H[7] ? 1 : 0.5; // nur ein Massstab: ohne Blatt geschätzt
     for (const r of liste) for (let d = r.erst ? 1 : 0; d < drehungen; d++) auftr.push([r, d]);
     for (const r of liste) { r.lk = new Float32Array(1002); r.lf = new Float32Array(this.kat.farben.length); r.sichten = 1; if (r.erst) { [r.lk, r.lf].forEach((v, k) => r.erst[k].forEach((q, i) => { v[i] = q / drehungen; })); delete r.erst; } }
-    for (let i = 0; i < auftr.length; i += 8) {
-      const t = auftr.slice(i, i + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length), S = new Float32Array(t.length * 3);
+    await pakete(Math.ceil(auftr.length / 8), this.namen.breite, async (nr) => {
+      const t = auftr.slice(nr * 8, nr * 8 + 8), X = new Float32Array(t.length * n), G = new Float32Array(t.length), S = new Float32Array(t.length * 3);
       t.forEach(([r, d], j) => { if (!r.bildchen) r.bildchen = this.ausschnitt(bild, Hi, r, gain.map((g, c) => g * (r.licht?.[c] ?? 1))); G[j] = r.bildchen.mm; const [bx, by] = winkel(r.x, r.y); S.set(d === 0 ? [bx, by, art] : d === 1 ? [-by, bx, art] : d === 2 ? [-bx, -by, art] : [by, -bx, art], j * 3); const s = r.bildchen.d, a = AUS - 1; for (let c = 0; c < 3; c++) for (let y = 0; y < AUS; y++) for (let x = 0; x < AUS; x++) { const [u, v] = d === 0 ? [x, y] : d === 1 ? [y, a - x] : d === 2 ? [a - x, a - y] : [a - y, x]; X[j * n + c * AUS * AUS + y * AUS + x] = s[c * AUS * AUS + v * AUS + u]; } });
-      const e = await this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]), blick: new this.ort.Tensor('float32', S, [t.length, 3]) }), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
-      t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (i + 8) / auftr.length));
-    }
+      return this.namen.run({ bild: new this.ort.Tensor('float32', X, [t.length, 3, AUS, AUS]), groesse: new this.ort.Tensor('float32', G, [t.length]), blick: new this.ort.Tensor('float32', S, [t.length, 3]) });
+    }, (nr, e) => {
+      const t = auftr.slice(nr * 8, nr * 8 + 8), k = e.form.data, f = e.farbe.data, nk = e.form.dims[1], nf = e.farbe.dims[1];
+      t.forEach(([r], j) => { for (let q = 0; q < nk; q++) r.lk[q] += k[j * nk + q] / drehungen; for (let q = 0; q < nf; q++) r.lf[q] += f[j * nf + q] / drehungen; }); melde(Math.min(1, (nr * 8 + 8) / auftr.length));
+    });
     for (const r of liste) if (r.neben) { [r.lk, r.lf].forEach((v, k) => { for (let i = 0; i < v.length; i++) v[i] += NEBEN * (r.neben[k][i] - v[i]); }); delete r.neben; } // ähnliche Rahmen reden mit
     return liste;
   }
