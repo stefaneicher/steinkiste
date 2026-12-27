@@ -4,6 +4,8 @@
  */
 import { abb, umkehr, entzerre, bereich, dichte, blick } from './bild.js';
 export const FP = 1.6, FEIN = 2.4, AUS = 144, GRUPPE = 1000, LEER = 1001; const NEBEN = 0.4, RAHMEN = 0.1; // so viel klarer muss ein anderer Rahmen sein
+/** Probe-Rahmen: Abstand und Grössen in mm, ab welcher Güte ein Fund seine Fläche erklärt, und wie gut ein neuer Rahmen sitzen muss. */
+const PROBE = { schritt: 5, mm: [9, 16, 26], gut: 0.7, min: 0.7 };
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 /** Weiche Karte: Gauss-Filter in x und y */
@@ -130,20 +132,22 @@ export class Erkenner {
   async finde(bild, H, { gain = [1, 1, 1], ausser = [], melde = () => {}, feld = null, bekannt = [], boden = null, fein = !feld, genau = fein } = {}) {
     const Hi = umkehr(H), B = feld || bereich(bild, H, Hi); if (!B) return { stuecke: [], feld: null };
     let k = await this.karte(bild, H, Hi, B, FP, gain, (v) => melde(v)), S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S);
-    if (fein) { // Haufen: Liegt viel dicht an dicht und ist das Foto scharf genug, lohnt sich ein genauerer Blick
+    let haufen = false; if (fein) { // Haufen: Liegt viel dicht an dicht und ist das Foto scharf genug, lohnt sich ein genauerer Blick
       const je = new Map(); let alle = 0; for (const s of S) { alle += s.mm2; const q = je.get(s.haufen) || [0, 0]; q[0]++; q[1] += s.mm2; je.set(s.haufen, q); } let eng = 0; for (const [n, f] of je.values()) if (n >= 5) eng += f;
-      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v), genau); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
+      const fp = Math.min(FEIN, dichte(Hi, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2) * 0.95); if (eng > 0.35 * alle && eng > 3000 && fp > 1.9) { haufen = true; k = await this.karte(bild, H, Hi, B, fp, gain, (v) => melde(v), genau); S = stuecke(k.F, k.K, k.w, k.h, k.z, k.M, k.S); }
     }
     const { F, K, w, h, x0, y0 } = k;
     const z = k.z, o = [], licht = ausser[0] ? lichtkarte(bild, Hi, { F, w, h, x0, y0, z }, ausser[0], boden) : () => [1, 1, 1];
+    const leer = (r) => ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain))); // leere Stelle auf dem Blatt
     for (const s of S) {
       const r = { x: x0 + ((s.x0 + s.x1 + 1) / 2) * z, y: y0 + ((s.y0 + s.y1 + 1) / 2) * z, w: (s.x1 - s.x0 + 1) * z, h: (s.y1 - s.y0 + 1) * z, mm2: s.mm2, p: s.p, haufen: s.haufen };
-      if (ausser.some((a) => r.x > a.x0 && r.x < a.x1 && r.y > a.y0 && r.y < a.y1 && (Math.max(r.w, r.h) > 150 || einfarbig(bild, Hi, r, a, gain)))) continue; // leere Stelle auf dem Blatt
+      if (leer(r)) continue;
       if (s.wahl) r.wahl = s.wahl.map(([a, b, c, d]) => ({ x: x0 + ((a + c + 1) / 2) * z, y: y0 + ((b + d + 1) / 2) * z, w: Math.max(3, (c - a + 1) * z), h: Math.max(3, (d - b + 1) * z) }));
       const u = abb(Hi, r.x, r.y), rand = [[r.x - r.w / 2, r.y - r.h / 2], [r.x + r.w / 2, r.y - r.h / 2], [r.x - r.w / 2, r.y + r.h / 2], [r.x + r.w / 2, r.y + r.h / 2]].some(([X, Y]) => { const q = abb(Hi, X, Y); return q[0] < 3 || q[1] < 3 || q[0] > bild.w - 4 || q[1] > bild.h - 4; });
       r.rand = rand; r.dichte = dichte(Hi, r.x, r.y); r.bx = u; r.licht = licht(r.x, r.y); o.push(r);
     }
-    if (this.rahmen && genau) { const f = await this.rahme(bild, H, o, gain); o.length = 0; o.push(...f); }
+    // Probe-Rahmen nur im Haufen: Zwischen verstreuten Teilen finden sie eher Muster im Boden.
+    if (this.rahmen && genau) { const f = await this.rahme(bild, H, o, gain, { karte: haufen ? k : null }); o.length = 0; o.push(...f.filter((r) => !leer(r))); }
     return { stuecke: this.namen ? await this.fuege(bild, H, o, gain, bekannt) : o, feld: B, karte: { F, K, w, h, x0, y0, z } };
   }
   /**
@@ -166,7 +170,7 @@ export class Erkenner {
    * Zweiter Blick auf jeden Fund: Das Rahmennetz sieht den Ausschnitt mit dem groben Rahmen, rückt ihn zurecht und sagt, wie gut er sitzt (r.guete, 0..1).
    * Von Funden, die danach denselben Rahmen haben, bleibt der beste; was nirgends sitzt, fällt weg.
    */
-  async rahme(bild, H, liste, gain, { doppelt = 0.55, min = 0.3 } = {}) {
+  async rahme(bild, H, liste, gain, { doppelt = 0.55, min = 0.3, karte = null } = {}) {
     const Hi = umkehr(H), A = 96, n = A * A, schau = async (L) => {
       const o = []; for (let i = 0; i < L.length; i += 16) {
         const t = L.slice(i, i + 16), X = new Float32Array(t.length * 4 * n), G = new Float32Array(t.length * 3), K = [];
@@ -181,6 +185,16 @@ export class Erkenner {
     const f = await schau(best); best = best.map((b, j) => (f[j].guete > b.guete - 0.05 ? f[j] : b)); // nochmals vom besseren Rahmen aus
     const aus = [];
     for (const j of best.map((_, j) => j).sort((a, b) => best[b].guete - best[a].guete)) { const b = best[j]; if (b.guete < min || aus.some((q) => deckung(kante(q), kante(b)) > doppelt)) continue; const { x, y, w, h, guete } = b; aus.push({ ...liste[j], x, y, w, h, guete }); }
+    if (karte) { // Wo der Finder Teile sieht, aber kein guter Rahmen sitzt: kleine Probe-Rahmen in drei Grössen. Es bleibt nur, was sehr gut passt.
+      const { F, w, h, x0, y0, z } = karte, gut = aus.filter((r) => r.guete >= PROBE.gut), P = [];
+      for (let y = y0 + PROBE.schritt / 2; y < y0 + h * z; y += PROBE.schritt) for (let x = x0 + PROBE.schritt / 2; x < x0 + w * z; x += PROBE.schritt) {
+        if (!(F[Math.floor((y - y0) / z) * w + Math.floor((x - x0) / z)] > 0.6) || gut.some((r) => Math.abs(r.x - x) < r.w * 0.45 && Math.abs(r.y - y) < r.h * 0.45)) continue;
+        let n = null, d = 1e9; for (const r of liste) { const q = (r.x - x) ** 2 + (r.y - y) ** 2; if (q < d) { d = q; n = r; } } // Licht und Lage vom nächsten Fund
+        if (n) for (const s of PROBE.mm) P.push({ ...n, x, y, w: s, h: s, mm2: s * s * 0.7 });
+      }
+      const p1 = await schau(P), m = P.map((_, j) => j).filter((j) => p1[j].guete > 0.35), p2 = await schau(m.map((j) => p1[j])); let nr = 1e7;
+      for (const j of m.map((_, j) => j).sort((a, b) => p2[b].guete - p2[a].guete)) { const b = p2[j]; if (b.guete < PROBE.min) break; if (aus.some((q) => deckung(kante(q), kante(b)) > 0.45)) continue; const { x, y, w, h, guete } = b, q = { ...P[m[j]], x, y, w, h, guete, haufen: nr++ }; delete q.wahl; aus.push(q); }
+    }
     return aus;
   }
   ausschnitt(bild, Hi, r, gain, faktor = 1.2, n = AUS) { const q = Math.max(r.w, r.h) * faktor + 1.5; return { ...entzerre(bild, Hi, r.x - q / 2, r.y - q / 2, n, n, n / q, gain), mm: q }; }
