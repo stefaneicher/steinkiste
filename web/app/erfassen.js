@@ -1,5 +1,5 @@
 /** Erfassen: Bild oder Video wählen, auswerten, unsichere Teile bestätigen, in die Kiste buchen. */
-import { sicher, AUS } from '../kern/erkennung.js';
+import { sicher, unklar, AUS } from '../kern/erkennung.js';
 import { $, el, Z, rechne, brichAb, melde, dialog, zu, teilbild, flaeche, farbreihe, teilwahl, sichere, setteile } from './hilf.js';
 import { live } from './live.js';
 const teile = ['start', 'lauf', 'ecken', 'ergebnis']; let E = null, laufnr = 0;
@@ -19,7 +19,7 @@ export async function verarbeite(dateien) {
     E = { ...r, ms: performance.now() - t, set: null }; for (const x of E.teile) stand(x); zeigeErgebnis();
   } catch (e) { if (n !== laufnr) return; zeige('start'); if (e.message !== 'abgebrochen') melde(/decode|InvalidState|source image/i.test(e.message + e.name) ? 'Diese Datei lässt sich nicht öffnen. Versuch JPEG, PNG oder MP4.' : 'Das hat nicht geklappt: ' + e.message); }
 }
-function stand(x) { x.form = x.vorschlaege[0].form; x.farbeWahl = x.farbe; x.art = x.gruppe > 0.5 ? 'gruppe' : sicher(x) ? 'sicher' : 'offen'; }
+function stand(x) { x.form = x.vorschlaege[0].form; x.farbeWahl = x.farbe; x.art = x.gruppe > 0.5 ? 'gruppe' : sicher(x) ? 'sicher' : unklar(x) ? 'unklar' : 'offen'; }
 
 async function verarbeiteVideo(datei, n) {
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(datei);
@@ -51,18 +51,18 @@ function frageEcken(bild) {
   return new Promise((gut) => { $('e-eckok').onclick = () => gut(P.map((p) => [...p])); $('e-ecknein').onclick = () => gut(null); });
 }
 
-const F = { sicher: '#1fae5a', offen: '#ffb300', gruppe: '#e0007a' };
+const F = { sicher: '#1fae5a', offen: '#ffb300', gruppe: '#e0007a', unklar: '#8f8a7c' };
 function zeichneKarte(aktiv) {
   const c = $('e-karte'), k = E.karte; if (!E.flaeche) { E.flaeche = document.createElement('canvas'); E.flaeche.width = k.w; E.flaeche.height = k.h; E.flaeche.getContext('2d').putImageData(new ImageData(k.d, k.w, k.h), 0, 0); }
   c.width = k.w; c.height = k.h; const g = c.getContext('2d'); g.drawImage(E.flaeche, 0, 0); const lw = Math.max(2, k.w / 420);
-  for (const t of E.teile) { if (t.art === 'weg') continue; g.lineWidth = t === aktiv ? lw * 2.4 : lw; g.strokeStyle = F[t.art]; const x = (t.x - k.x0 - t.w / 2 - 2) * k.p, y = (t.y - k.y0 - t.h / 2 - 2) * k.p; g.strokeRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); if (t === aktiv) { g.fillStyle = '#ffcf1a44'; g.fillRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); } }
+  for (const t of E.teile) { if (t.art === 'weg') continue; const an = t === aktiv || (Array.isArray(aktiv) && aktiv.includes(t)); g.lineWidth = an ? lw * 2.4 : lw; g.strokeStyle = F[t.art]; const x = (t.x - k.x0 - t.w / 2 - 2) * k.p, y = (t.y - k.y0 - t.h / 2 - 2) * k.p; g.strokeRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); if (an) { g.fillStyle = '#ffcf1a44'; g.fillRect(x, y, (t.w + 4) * k.p, (t.h + 4) * k.p); } }
 }
 const fotobild = (t) => { const c = el('canvas', { width: AUS, height: AUS, role: 'img', 'aria-label': 'Ausschnitt aus deinem Bild' }); c.getContext('2d').putImageData(new ImageData(t.bild, AUS, AUS), 0, 0); return c; };
 function frage(t) {
   const f = $('e-frage'); f.replaceChildren(); if (!t) return; let wahl = t.form, farbe = t.farbeWahl; const offen = E.teile.filter((x) => x.art === 'offen').length;
   const neu = () => {
     const top = t.vorschlaege.slice(0, 4), l = top.some((v) => v.form === wahl) ? top : [{ form: wahl }, ...top.slice(0, 3)];
-    f.replaceChildren(el('div', { class: 'frage' }, fotobild(t), el('div', {}, el('h2', {}, t.art === 'gruppe' ? 'Mehrere Teile zusammen' : 'Was ist das?'), el('p', {}, t.art === 'gruppe' ? 'Das sieht zusammengesteckt aus. Trenn es und mach noch ein Foto, oder wähle das Teil selbst.' : t.art === 'offen' ? (offen === 1 ? 'Noch 1 Teil zu prüfen.' : `Noch ${offen} Teile zu prüfen.`) : 'Stimmt etwas nicht? Wähle es hier richtig.'))),
+    f.replaceChildren(el('div', { class: 'frage' }, fotobild(t), el('div', {}, el('h2', {}, t.art === 'gruppe' ? 'Mehrere Teile zusammen' : 'Was ist das?'), el('p', {}, t.art === 'gruppe' ? 'Das sieht zusammengesteckt aus. Trenn es und mach noch ein Foto, oder wähle das Teil selbst.' : t.art === 'offen' ? (offen === 1 ? 'Noch 1 Teil zu prüfen.' : `Noch ${offen} Teile zu prüfen.`) : t.art === 'unklar' ? 'Das erkenne ich nicht. Es zählt erst mit, wenn du es bestimmst.' : 'Stimmt etwas nicht? Wähle es hier richtig.'))),
       el('div', { class: 'wahl' }, l.map((v) => el('button', { 'aria-pressed': String(v.form === wahl), onclick: () => { wahl = v.form; neu(); } }, teilbild(v.form, farbe), Z.kat.form(v.form).name))),
       farbreihe(farbe, (i) => { farbe = i; neu(); }, farbwahl(t, wahl, farbe)),
       el('div', { class: 'reihe', stil: 'margin:16px 0 0' }, el('button', { class: 'haupt', onclick: () => { t.form = wahl; t.farbeWahl = farbe; t.art = 'sicher'; t.vonHand = true; weiter(); } }, 'Stimmt'), el('button', { onclick: () => teilwahl('Welches Teil ist es?', (a, b) => { wahl = a; farbe = b; neu(); }, { farbe }) }, 'Anderes Teil'), el('button', { onclick: () => { t.art = 'weg'; weiter(); } }, 'Kein Teil'), t.art !== 'gruppe' ? el('button', { onclick: () => { t.art = 'gruppe'; weiter(); } }, 'Sind mehrere') : null));
@@ -71,15 +71,32 @@ function frage(t) {
 const farbwahl = (t, form, farbe) => { const l = Z.kat.form(form).farben.map((c) => Z.kat.farbNachId.get(c)).filter((c) => c !== undefined), rgb = (i) => [0, 2, 4].map((k) => parseInt(Z.kat.farbe(i).rgb.slice(k, k + 2), 16)), a = rgb(t.farbe), d = (i) => Math.hypot(...rgb(i).map((v, j) => v - a[j])); return [...new Set([farbe, t.farbe, ...l.sort((x, y) => d(x) - d(y))])].slice(0, 12); };
 /** Klare Fälle zuerst: so ist mit wenig Antippen am meisten geprüft. */
 const naechste = () => E.teile.filter((t) => t.art === 'offen').sort((a, b) => b.vorschlaege[0].p * b.pFarbe - a.vorschlaege[0].p * a.pFarbe)[0];
-function weiter() { liste(); const n = naechste(); frage(n); if (!n) zeichneKarte(); }
+/** Unsichere Teile mit derselben Vermutung kommen zusammen in eine Frage, die grösste Gruppe zuerst. */
+function gleiche() {
+  const m = new Map(); for (const t of E.teile) if (t.art === 'offen' && !t.einzeln) { const k = t.form + '|' + t.farbeWahl; if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+  const g = [...m.values()].sort((a, b) => b.length - a.length)[0]; return g?.length > 1 ? g.sort((a, b) => b.vorschlaege[0].p - a.vorschlaege[0].p).slice(0, 12) : null;
+}
+function frageGleiche(l) {
+  const { form, farbeWahl } = l[0], an = new Set(l), offen = E.teile.filter((x) => x.art === 'offen').length, ja = el('button', { class: 'haupt' });
+  const neu = () => { ja.textContent = an.size === l.length ? `Alle ${l.length} stimmen` : an.size ? `${an.size} von ${l.length} stimmen` : 'Keines stimmt'; zeichneKarte([...an]); };
+  ja.onclick = () => { for (const t of l) if (an.has(t)) { t.art = 'sicher'; t.vonHand = true; } else t.einzeln = true; weiter(); if (an.size) melde(an.size === 1 ? '1 Teil bestätigt.' : `${an.size} Teile bestätigt.`, 'Rückgängig', () => { for (const t of l) { if (an.has(t)) { t.art = 'offen'; t.vonHand = false; } t.einzeln = false; } if (E) weiter(); }); };
+  $('e-frage').replaceChildren(el('div', { class: 'frage' }, teilbild(form, farbeWahl), el('div', {}, el('h2', {}, 'Sind das alles gleiche Teile?'), el('p', {}, `${Z.kat.form(form).name}, ${Z.kat.farbe(farbeWahl).name}. Tippe weg, was nicht passt.`), el('p', {}, `Noch ${offen} Teile zu prüfen.`))),
+    el('div', { class: 'gleiche' }, l.map((t, i) => { const b = el('button', { 'aria-pressed': 'true', 'aria-label': `Teil ${i + 1} passt`, onclick: () => { if (!an.delete(t)) an.add(t); b.setAttribute('aria-pressed', String(an.has(t))); neu(); } }, fotobild(t)); return b; })),
+    el('div', { class: 'reihe', stil: 'margin:16px 0 0' }, ja, el('button', { onclick: () => { for (const t of l) t.einzeln = true; weiter(); } }, 'Einzeln prüfen'))); neu();
+}
+function fragen() { const g = gleiche(); if (g) return frageGleiche(g); const n = naechste(); if (n) return frage(n); const u = E.teile.filter((t) => t.art === 'unklar').sort((a, b) => b.vorschlaege[0].p - a.vorschlaege[0].p);
+  if (u.length && E.unklare) return frage(u[0]); frage(null); zeichneKarte();
+  if (u.length) $('e-frage').replaceChildren(el('h2', {}, u.length === 1 ? '1 Stück ist unklar' : `${u.length} Stücke sind unklar`), el('p', {}, 'Sie sind verdeckt, unscharf oder gar kein Teil und zählen nicht mit. Leg die gezählten Teile weg, verteil den Rest und mach noch ein Foto.'), el('div', { class: 'reihe' }, el('button', { onclick: () => { E.unklare = true; fragen(); } }, 'Trotzdem einzeln prüfen')));
+}
+function weiter() { liste(); fragen(); }
 function zaehlung() { const m = new Map(); for (const t of E.teile) if (t.art === 'sicher' || t.art === 'offen') { const k = t.form + '|' + t.farbeWahl; if (!m.has(k)) m.set(k, { form: t.form, farbe: t.farbeWahl, n: 0, t: [] }); const e = m.get(k); e.n++; e.t.push(t); } return [...m.values()].sort((a, b) => b.n - a.n || a.form - b.form); }
 function liste() {
-  const z = zaehlung(), n = z.reduce((s, t) => s + t.n, 0), g = E.teile.filter((t) => t.art === 'gruppe').length, o = E.teile.filter((t) => t.art === 'offen').length;
-  $('e-titel').textContent = n === 1 ? '1 Teil gefunden' : `${n} Teile gefunden`; $('e-info').textContent = [o ? `${o} davon bitte prüfen.` : 'Alles geprüft.', g ? (g === 1 ? '1 Stück ist zusammengesteckt und zählt nicht mit.' : `${g} Stücke sind zusammengesteckt und zählen nicht mit.`) : '', E.warnung || '', 'Tippe im Bild auf ein Teil, um es zu ändern.'].filter(Boolean).join(' ');
+  const z = zaehlung(), n = z.reduce((s, t) => s + t.n, 0), g = E.teile.filter((t) => t.art === 'gruppe').length, u = E.teile.filter((t) => t.art === 'unklar').length, o = E.teile.filter((t) => t.art === 'offen').length;
+  $('e-titel').textContent = n === 1 ? '1 Teil gefunden' : `${n} Teile gefunden`; $('e-info').textContent = [o ? `${o} davon bitte prüfen.` : 'Alles geprüft.', g ? (g === 1 ? '1 Stück ist zusammengesteckt und zählt nicht mit.' : `${g} Stücke sind zusammengesteckt und zählen nicht mit.`) : '', u ? (u === 1 ? '1 Stück ist unklar und zählt nicht mit.' : `${u} Stücke sind unklar und zählen nicht mit.`) : '', E.warnung || '', 'Tippe im Bild auf ein Teil, um es zu ändern.'].filter(Boolean).join(' ');
   $('e-listentitel').textContent = n ? 'Stückliste' : ''; $('e-liste').replaceChildren(...z.map((t) => el('button', { class: 'teil', onclick: () => { frage(t.t[0]); $('e-frage').scrollIntoView({ block: 'nearest' }); } }, teilbild(t.form, t.farbe), el('p', {}, Z.kat.form(t.form).name, el('small', {}, Z.kat.farbe(t.farbe).name + (t.t.some((x) => x.art === 'offen') ? ', unsicher' : ''))), el('div', { class: 'menge' }, el('b', {}, t.n + ' ×')))));
   $('e-buchen').textContent = n === 1 ? '1 Teil in die Kiste legen' : `${n} Teile in die Kiste legen`; $('e-buchen').disabled = $('e-ersetzen').disabled = !n;
 }
-function zeigeErgebnis() { zeige('ergebnis'); $('e-setinfo').textContent = ''; liste(); zeichneKarte(); const o = naechste(); frage(o); if (!E.teile.length) { $('e-info').textContent = 'Ich habe keine Teile gefunden. Geh näher heran und sorge für gutes Licht.'; } }
+function zeigeErgebnis() { zeige('ergebnis'); $('e-setinfo').textContent = ''; liste(); fragen(); if (!E.teile.length) { $('e-info').textContent = 'Ich habe keine Teile gefunden. Geh näher heran und sorge für gutes Licht.'; } }
 function buche(ersetzen) {
   const l = zaehlung().map(({ form, farbe, n }) => ({ form, farbe, n })); if (ersetzen) { const alt = Z.bestand.liste().map((t) => ({ ...t, n: -t.n })), m = new Map(); for (const t of [...alt, ...l]) { const k = t.form + '|' + t.farbe; m.set(k, { ...t, n: (m.get(k)?.n || 0) + t.n }); } Z.bestand.buche([...m.values()].filter((t) => t.n), 'Neu gezählt'); } else Z.bestand.buche(l, 'Erfasst');
   sichere(); E = null; zeige('start'); window.dispatchEvent(new Event('bestand')); location.hash = 'kiste'; melde('In der Kiste.', 'Rückgängig', () => { Z.bestand.zurueck(); sichere(); window.dispatchEvent(new Event('bestand')); });

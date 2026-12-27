@@ -28,7 +28,7 @@
 <div class="kern"><b>Kern</b><span>Bildrechnung, Erkennung, Verfolgung im Video, Bestand, Wunschtext, Bauplaner</span><code>web/kern/</code></div>
 <div class="zwei"><div><b>Netze</b><span>Vier trainierte Dateien im Format ONNX</span><code>web/netze/</code></div><div><b>Daten</b><span>1000 Formen, 48 Farben, Stücklisten der Sets</span><code>web/daten/</code></div></div>
 </div>
-<figure class="schirme"><img src="bild/erfassen.webp" width="600" height="1200" loading="lazy" alt="Erfassen: 74 Teile gefunden, 39 davon bitte prüfen"><img src="bild/app-kiste.webp" width="600" height="1200" loading="lazy" alt="Kiste: Liste der Teile mit Anzahl"><img src="bild/bauen.webp" width="600" height="1200" loading="lazy" alt="Bauen: Flugzeug, Schritt 7 von 12, fehlende Teile rot umrandet"><figcaption>Die drei Bereiche der Oberfläche: Erfassen, Kiste und Bauen. Das Foto ist ein künstliches Prüfbild.</figcaption></figure></section>
+<figure class="schirme"><img src="bild/erfassen.webp" width="600" height="1200" loading="lazy" alt="Erfassen: 67 Teile gefunden, 32 davon bitte prüfen"><img src="bild/app-kiste.webp" width="600" height="1200" loading="lazy" alt="Kiste: Liste der Teile mit Anzahl"><img src="bild/bauen.webp" width="600" height="1200" loading="lazy" alt="Bauen: Flugzeug, Schritt 8 von 13, fehlende Teile rot umrandet"><figcaption>Die drei Bereiche der Oberfläche: Erfassen, Kiste und Bauen. Das Foto ist ein künstliches Prüfbild.</figcaption></figure></section>
 
 <section id="foto" class="hell"><h2>Vom Foto zur Kiste</h2>
 <p>Gelb sind die Schritte mit einem Netz. Alles andere ist gewöhnliche Rechnung. Die Bilder zeigen künstliche Szenen und dazu das, was die App wirklich daraus macht.</p>
@@ -39,7 +39,7 @@
 <li class="ki"><img src="bild/rahmen.webp" width="720" height="480" loading="lazy" alt="Zwei Teile, vorher mit verschobenem Rahmen, nachher passt er"><b>Rahmennetz</b><span>Rückt jeden Rahmen zurecht und sagt, wie gut er sitzt. Doppelte und schlechte Funde fallen weg.</span></li>
 <li class="ki"><img src="bild/name.webp" width="720" height="480" loading="lazy" alt="Ein Teil in vier Drehungen. Antwort: Stein 2×3 45 Prozent, Schrägstein 35 Prozent, Platte 2×3 13 Prozent"><b>Namensnetz</b><span>Nennt Form und Farbe. Es vergleicht bis zu drei Rahmen und sieht jedes Teil in vier Drehungen.</span></li>
 <li><img src="bild/deuten.webp" width="720" height="480" loading="lazy" alt="Nur nach dem Bild liegt Stein 2×4 knapp vorne, mit der Häufigkeit Platte 2×4"><b>Deuten</b><span>Häufige Formen und Farben, die es wirklich gibt, zählen mehr. Weiss die App, welches Set am Boden liegt, zählt auch das.</span></li>
-<li><img src="bild/frage.webp" width="720" height="480" loading="lazy" alt="Die App zeigt ein schwarzes Teil und vier Vorschläge dazu"><b>Nachfragen</b><span>Ist sich die App nicht sicher, zeigt sie Vorschläge. Du tippst auf den richtigen.</span></li>
+<li><img src="bild/frage.webp" width="720" height="480" loading="lazy" alt="Die App zeigt ein schwarzes Teil und vier Vorschläge dazu"><b>Nachfragen</b><span>Ist sich die App nicht sicher, zeigt sie Vorschläge, gleiche Teile zusammen. Was sie kaum erkennt, zählt nicht mit.</span></li>
 <li><img src="bild/kiste.webp" width="720" height="480" loading="lazy" alt="Liste der Kiste mit Bild, Name, Farbe und Anzahl"><b>Kiste</b><span>Bestand mit Anzahl, Farbe und reservierten Teilen.</span></li></ol>
 <h3 class="abstand">Foto, Video und Live unterscheiden sich im Aufwand</h3>
 <div class="rollt"><table><thead><tr><th></th><th>Foto</th><th>Video</th><th>Live</th></tr></thead><tbody>
@@ -80,7 +80,7 @@
 <div class="ziele"><article><h3>Was bleibt wo?</h3><p>Die Kiste und die Einstellungen liegen im Speicher des Browsers oder der App. Fotos und Videos verlassen das Gerät nie. Nur ein freier Entwurf schickt den Wunschtext und eine Zusammenfassung der Steine an Claude.</p></article>
 <article><h3>Ohne Netz</h3><p>Ein Service Worker (<code>sw.js</code>) behält die App auf dem Gerät. Netze und andere grosse Dateien kommen aus diesem Speicher, bis eine neue Version erscheint.</p></article>
 <article><h3>Vom Quelltext zur App</h3><p>Nach jeder Änderung auf <code>main</code> prüft GitHub Actions den Kern, packt die Web-App, stellt sie auf GitHub Pages und baut daraus die Android-App. Trainiert wird dort nicht.</p></article>
-<article><h3>Wie geprüft wird</h3><p>37 automatische Prüfungen decken Massstab, Verfolgung, Zählen, Bestand und alle Bauvorlagen ab. Wie gut jedes Teil erkannt wird, steht auf der <a href="../genau/index.html">Seite zur Genauigkeit</a>.</p></article></div>
+<article><h3>Wie geprüft wird</h3><p>38 automatische Prüfungen decken Massstab, Verfolgung, Zählen, Bestand und alle Bauvorlagen ab. Wie gut jedes Teil erkannt wird, steht auf der <a href="../genau/index.html">Seite zur Genauigkeit</a>.</p></article></div>
 <h3 class="abstand">Wo es heute klemmt</h3>
 <ul><li><strong>Tempo.</strong> Ein Foto einer vollen Kiste mit über 500 Funden braucht auf dem Testrechner rund anderthalb Minuten. Auf Handys ist noch nicht gemessen.</li>
 <li><strong>Haufen.</strong> Übereinander liegende Teile findet die App nur zum Teil, und sie fragt noch viel zu oft nach.</li>

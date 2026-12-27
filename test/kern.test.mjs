@@ -130,3 +130,8 @@ test('Massstab ohne Blatt: einige Teile überstimmen die Ausreisser', async () =
   const gut = [12, 18, 25, 33, 40, 65].map((mm) => teil(mm, mm * 4.2)), s = stimmen([...gut, teil(20, 38, 0.6), teil(60, 90, 0.6), teil(15, 150, 0.6)]); assert.ok(Math.abs(s.massstab / 4.2 - 1) < 0.03, 'Massstab ' + s.massstab); assert.ok(s.guete > MINDEST);
   const streu = stimmen([1.4, 2, 2.9, 4.1, 5.8, 8.3].map((m) => teil(25, 25 * m))); assert.ok(streu.guete < s.guete / 2, 'widersprüchliche Stimmen sind unsicher');
 });
+
+test('Einstufung: sicher, bitte prüfen, unklar', async () => {
+  const { sicher, unklar } = await import('../web/kern/erkennung.js'), d = (p, pFarbe = 0.9) => ({ vorschlaege: [{ form: 1, p }], pFarbe });
+  assert.ok(sicher(d(0.8)) && !unklar(d(0.8))); assert.ok(!sicher(d(0.8, 0.5)) && !unklar(d(0.8, 0.5))); assert.ok(!sicher(d(0.5)) && !unklar(d(0.5))); assert.ok(!sicher(d(0.39)) && unklar(d(0.39)));
+});

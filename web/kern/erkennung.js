@@ -77,6 +77,8 @@ export function einfarbig(bild, Hi, r, a, gain) {
 }
 /** Gilt ein Vorschlag ohne Nachfrage? Bei diesen Schwellen stimmen Form und Farbe zusammen in rund vier von fünf Fällen. */
 export const sicher = (d) => d.vorschlaege[0].p > 0.75 && d.pFarbe > 0.7;
+/** Unter 40 % stimmt der Name fast nie, oft ist es gar kein Teil (Prüffotos: 4 von 60 richtig, 36 kein Teil). Solche Funde zählen nicht mit. */
+export const unklar = (d) => d.vorschlaege[0].p < 0.4;
 /**
  * Das Licht ist selten überall gleich: das Blatt liegt am Fenster, die Teile unter der Lampe. Der freie Boden rund um ein Teil
  * zeigt, wie hell und wie farbig es dort ist. Gibt eine Funktion (x, y) → Faktoren für R, G, B zurück; 1 = Licht wie beim Blatt.
