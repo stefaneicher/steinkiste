@@ -9,4 +9,7 @@ code{font:500 14px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywh
 .stapel>div:not(:last-child)::after{content:"";position:absolute;left:50%;bottom:-17px;width:9px;height:9px;border:solid var(--ink);border-width:0 3px 3px 0;transform:translateX(-50%) rotate(45deg)}
 .ablauf code{display:inline-block;margin:6px 8px 0 0}
 td,tbody th{min-width:110px}tbody th b{font-weight:500}
+.ablauf li{padding:0 0 14px;overflow:hidden}.ablauf li>:not(img){margin-left:16px;margin-right:16px}.ablauf li>img{width:100%;height:auto;margin-bottom:12px}.ablauf code+code{margin-left:0!important}
+.schirme{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2.4vw,28px);max-width:860px;margin-top:44px}.schirme img{width:100%;border:2px solid var(--ink);border-radius:clamp(6px,1.4vw,14px)}.schirme figcaption{grid-column:1/-1}
+.filmbild{max-width:520px;margin:26px 0 18px}.filmbild img{border-radius:8px}.filmbild figcaption{padding-top:8px}td .ein{border-radius:5px;margin-bottom:8px}
 @media(max-width:560px){.stapel .zwei{grid-template-columns:minmax(0,1fr)}}

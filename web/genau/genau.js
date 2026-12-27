@@ -98,5 +98,9 @@ hole('film.json').then((V) => {
         if (c.clientWidth > 600) { const X = Math.min(...E.map((q) => q[0])), Y = Math.min(...E.map((q) => q[1])) - 6, s = name(f), n = s.length > 22 ? s.slice(0, 21) + '…' : s; g.strokeStyle = '#17150fd0'; g.lineWidth = 5; g.strokeText(n, X, Y); g.fillStyle = '#fff'; g.fillText(n, X, Y); } } }
     const n = [0, 1, 2].map((k) => L.filter((q) => q[6] === k).length); $('v-z').textContent = `Nach ${t.toFixed(0)} Sekunden: ${L.length} erkannt, bei ${n[0]} stimmen Form und Farbe, bei ${n[1]} eines davon.`;
   };
-  const lauf = () => { male(v.currentTime); if (!v.paused) requestAnimationFrame(lauf); }; v.addEventListener('play', lauf); for (const e of ['seeked', 'loadeddata']) v.addEventListener(e, () => { alt = -1; male(v.currentTime); }); new ResizeObserver(() => { alt = -1; male(v.currentTime); }).observe(c);
+  let zuletzt = null; const zeit = () => zuletzt ?? v.currentTime, neu = () => { alt = -1; male(zeit()); };
+  // Rahmen gehören zum wirklich gezeigten Bild. Auf langsamen Geräten hinkt es hinter currentTime her.
+  if (v.requestVideoFrameCallback) { const bild = (_, m) => { zuletzt = m.mediaTime; male(zuletzt); v.requestVideoFrameCallback(bild); }; v.requestVideoFrameCallback(bild); }
+  else { const lauf = () => { male(v.currentTime); if (!v.paused) requestAnimationFrame(lauf); }; v.addEventListener('play', lauf); v.addEventListener('seeked', neu); }
+  v.addEventListener('loadeddata', neu); new ResizeObserver(neu).observe(c);
 });

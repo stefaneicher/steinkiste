@@ -27,19 +27,20 @@
 <div><b>Hintergrundarbeiter</b><span>Rechnet neben der Oberfläche, damit sie bedienbar bleibt. Enthält nur Verdrahtung</span><code>web/app/arbeiter.js</code></div>
 <div class="kern"><b>Kern</b><span>Bildrechnung, Erkennung, Verfolgung im Video, Bestand, Wunschtext, Bauplaner</span><code>web/kern/</code></div>
 <div class="zwei"><div><b>Netze</b><span>Vier trainierte Dateien im Format ONNX</span><code>web/netze/</code></div><div><b>Daten</b><span>1000 Formen, 48 Farben, Stücklisten der Sets</span><code>web/daten/</code></div></div>
-</div></section>
+</div>
+<figure class="schirme"><img src="bild/erfassen.webp" width="600" height="1200" loading="lazy" alt="Erfassen: 74 Teile gefunden, 39 davon bitte prüfen"><img src="bild/app-kiste.webp" width="600" height="1200" loading="lazy" alt="Kiste: Liste der Teile mit Anzahl"><img src="bild/bauen.webp" width="600" height="1200" loading="lazy" alt="Bauen: Flugzeug, Schritt 7 von 12, fehlende Teile rot umrandet"><figcaption>Die drei Bereiche der Oberfläche: Erfassen, Kiste und Bauen. Das Foto ist ein künstliches Prüfbild.</figcaption></figure></section>
 
 <section id="foto" class="hell"><h2>Vom Foto zur Kiste</h2>
-<p>Gelb sind die Schritte mit einem Netz. Alles andere ist gewöhnliche Rechnung.</p>
-<ol class="ablauf"><li><b>Boden messen</b><span>Ein A4-Blatt im Bild gibt Massstab, Blickwinkel und Lichtfarbe. Ab hier rechnet die App in Millimetern.</span></li>
-<li class="ki"><b>Massnetz, nur ohne Blatt</b><span>Schätzt aus dem Aussehen vieler Teile, wie gross sie sind. Daraus folgt der Massstab.</span></li>
-<li class="ki"><b>Finder</b><span>Markiert, wo Teile liegen, und zeigt von jedem Punkt zur Mitte seines Teils. So trennt er auch gleichfarbige Nachbarn.</span></li>
-<li class="ki"><b>Finder, zweiter Blick</b><span>Nur bei Haufen: nochmals mit höherer Auflösung, einmal normal und einmal um 180° gedreht.</span></li>
-<li class="ki"><b>Rahmennetz</b><span>Rückt jeden Rahmen zurecht und sagt, wie gut er sitzt. Doppelte und schlechte Funde fallen weg.</span></li>
-<li class="ki"><b>Namensnetz</b><span>Nennt Form und Farbe. Es vergleicht bis zu drei Rahmen und sieht jedes Teil in vier Drehungen.</span></li>
-<li><b>Deuten</b><span>Häufige Formen und Farben, die es wirklich gibt, zählen mehr. Weiss die App, welches Set am Boden liegt, zählt auch das.</span></li>
-<li><b>Nachfragen</b><span>Ist sich die App nicht sicher, zeigt sie Vorschläge. Du tippst auf den richtigen.</span></li>
-<li><b>Kiste</b><span>Bestand mit Anzahl, Farbe und reservierten Teilen.</span></li></ol>
+<p>Gelb sind die Schritte mit einem Netz. Alles andere ist gewöhnliche Rechnung. Die Bilder zeigen künstliche Szenen und dazu das, was die App wirklich daraus macht.</p>
+<ol class="ablauf"><li><img src="bild/boden.webp" width="720" height="480" loading="lazy" alt="A4-Blatt am Boden mit markierten Ecken, 210 mal 297 mm"><b>Boden messen</b><span>Ein A4-Blatt im Bild gibt Massstab, Blickwinkel und Lichtfarbe. Ab hier rechnet die App in Millimetern.</span></li>
+<li class="ki"><img src="bild/mass.webp" width="720" height="480" loading="lazy" alt="Drei Ausschnitte: geschätzt 41, 27 und 29 mm, wirklich 41, 27 und 23 mm"><b>Massnetz, nur ohne Blatt</b><span>Schätzt aus dem Aussehen vieler Teile, wie gross sie sind. Daraus folgt der Massstab.</span></li>
+<li class="ki"><img src="bild/finder.webp" width="720" height="480" loading="lazy" alt="Links ein Haufen, rechts die Karte des Finders. Die Farbe zeigt, in welcher Richtung die Mitte des Teils liegt"><b>Finder</b><span>Markiert, wo Teile liegen, und zeigt von jedem Punkt zur Mitte seines Teils. Im Bild steht jede Farbe für eine Richtung. So trennt er auch gleichfarbige Nachbarn.</span></li>
+<li class="ki"><img src="bild/blick.webp" width="720" height="480" loading="lazy" alt="Dieselbe Karte grob und fein. Fein sind die Ränder schärfer und kleine Teile besser getrennt"><b>Finder, zweiter Blick</b><span>Nur bei Haufen: nochmals mit höherer Auflösung, einmal normal und einmal um 180° gedreht.</span></li>
+<li class="ki"><img src="bild/rahmen.webp" width="720" height="480" loading="lazy" alt="Zwei Teile, vorher mit verschobenem Rahmen, nachher passt er"><b>Rahmennetz</b><span>Rückt jeden Rahmen zurecht und sagt, wie gut er sitzt. Doppelte und schlechte Funde fallen weg.</span></li>
+<li class="ki"><img src="bild/name.webp" width="720" height="480" loading="lazy" alt="Ein Teil in vier Drehungen. Antwort: Stein 2×3 45 Prozent, Schrägstein 35 Prozent, Platte 2×3 13 Prozent"><b>Namensnetz</b><span>Nennt Form und Farbe. Es vergleicht bis zu drei Rahmen und sieht jedes Teil in vier Drehungen.</span></li>
+<li><img src="bild/deuten.webp" width="720" height="480" loading="lazy" alt="Nur nach dem Bild liegt Stein 2×4 knapp vorne, mit der Häufigkeit Platte 2×4"><b>Deuten</b><span>Häufige Formen und Farben, die es wirklich gibt, zählen mehr. Weiss die App, welches Set am Boden liegt, zählt auch das.</span></li>
+<li><img src="bild/frage.webp" width="720" height="480" loading="lazy" alt="Die App zeigt ein schwarzes Teil und vier Vorschläge dazu"><b>Nachfragen</b><span>Ist sich die App nicht sicher, zeigt sie Vorschläge. Du tippst auf den richtigen.</span></li>
+<li><img src="bild/kiste.webp" width="720" height="480" loading="lazy" alt="Liste der Kiste mit Bild, Name, Farbe und Anzahl"><b>Kiste</b><span>Bestand mit Anzahl, Farbe und reservierten Teilen.</span></li></ol>
 <h3 class="abstand">Foto, Video und Live unterscheiden sich im Aufwand</h3>
 <div class="rollt"><table><thead><tr><th></th><th>Foto</th><th>Video</th><th>Live</th></tr></thead><tbody>
 <tr><th scope="row">Massstab</th><td>Blatt oder Schätzung</td><td>Blatt, einmal im Film. Sonst von Hand</td><td>Blatt am Anfang</td></tr>
@@ -48,29 +49,31 @@
 <tr><th scope="row">Zweiter Blick bei Haufen</th><td>ja</td><td>ja, ohne gedrehtes Bild</td><td>nein</td></tr>
 <tr><th scope="row">Rahmennetz</th><td>bis drei Fotos</td><td>nein</td><td>nein</td></tr>
 <tr><th scope="row">Drehungen beim Benennen</th><td>4, ab vier Fotos 1</td><td>1</td><td>1</td></tr></tbody></table></div>
+<figure class="filmbild"><a href="../genau/index.html#film"><img src="bild/film.webp" width="1040" height="585" loading="lazy" alt="Standbild aus einem künstlichen Prüfvideo mit eingezeichneten Funden"></a><figcaption><a href="../genau/index.html#film">Erkennung im Video ansehen</a></figcaption></figure>
 <p class="fein">Kurze Videos mit höchstens drei ausgewählten Bildern behandelt die App wie Fotos.</p></section>
 
 <section id="netze"><h2>Die vier Netze</h2>
 <p>Alle bauen auf MobileNetV4 auf, einem kleinen Bildnetz für Handys. Zusammen sind sie rund 21 MB gross. Ausgeführt werden sie mit ONNX Runtime Web auf dem Prozessor, in einem einzigen Rechenfaden.</p>
 <div class="rollt"><table><thead><tr><th>Netz</th><th>Sieht</th><th>Antwortet</th><th>Grösse</th><th>Training</th></tr></thead><tbody>
-<tr><th scope="row"><b>Finder</b></th><td>20 × 20 cm Boden, 320 oder 480 Bildpunkte breit</td><td>Karte: Teil, Naht, Weg zur Mitte, Teilgrösse</td><td>2,7 MB</td><td><code>finder.py</code></td></tr>
-<tr><th scope="row"><b>Rahmennetz</b></th><td>Ausschnitt 96 × 96 mit grobem Rahmen und Grösse in mm</td><td>besserer Rahmen und Güte von 0 bis 1</td><td>5,7 MB</td><td><code>rahmen.py</code></td></tr>
-<tr><th scope="row"><b>Namensnetz</b></th><td>Ausschnitt 144 × 144, Grösse in mm und Blickwinkel</td><td>1000 Formen, dazu «Gruppe» und «leer», und 48 Farben</td><td>8,0 MB</td><td><code>namen.py</code></td></tr>
-<tr><th scope="row"><b>Massnetz</b></th><td>Ausschnitt 112 × 112, ohne Grössenangabe</td><td>Kantenlänge, 5 bis 180 mm</td><td>5,1 MB</td><td><code>massstab.py</code></td></tr></tbody></table></div>
+<tr><th scope="row"><b>Finder</b></th><td><img class="ein" src="bild/ein-finder.webp" width="88" height="88" loading="lazy" alt="">20 × 20 cm Boden, 320 oder 480 Bildpunkte breit</td><td>Karte: Teil, Naht, Weg zur Mitte, Teilgrösse</td><td>2,7 MB</td><td><code>finder.py</code></td></tr>
+<tr><th scope="row"><b>Rahmennetz</b></th><td><img class="ein" src="bild/ein-rahmen.webp" width="88" height="88" loading="lazy" alt="">Ausschnitt 96 × 96 mit grobem Rahmen und Grösse in mm</td><td>besserer Rahmen und Güte von 0 bis 1</td><td>5,7 MB</td><td><code>rahmen.py</code></td></tr>
+<tr><th scope="row"><b>Namensnetz</b></th><td><img class="ein" src="bild/ein-namen.webp" width="88" height="88" loading="lazy" alt="">Ausschnitt 144 × 144, Grösse in mm und Blickwinkel</td><td>1000 Formen, dazu «Gruppe» und «leer», und 48 Farben</td><td>8,0 MB</td><td><code>namen.py</code></td></tr>
+<tr><th scope="row"><b>Massnetz</b></th><td><img class="ein" src="bild/ein-mass.webp" width="88" height="88" loading="lazy" alt="">Ausschnitt 112 × 112, ohne Grössenangabe</td><td>Kantenlänge, 5 bis 180 mm</td><td>5,1 MB</td><td><code>massstab.py</code></td></tr></tbody></table></div>
 <p>Das Massnetz lädt die App erst, wenn ein Foto ohne Blatt kommt.</p></section>
 
 <section id="training" class="hell"><h2>Wie die Netze lernen</h2>
 <p>Gelernt wird vorher auf einem Rechner, mit PyTorch. Auf dem Handy lernt die App nichts dazu. Fotos von echten Haufen dienen nur zum Prüfen.</p>
-<ol class="ablauf"><li><b>3D-Formen</b><span>1000 Teile aus der LDraw-Sammlung, Häufigkeiten von Rebrickable</span><code>klassen.py</code></li>
-<li><b>Szenen zeichnen</b><span>Teile fallen auf Böden oder füllen ganze Kisten, mit Licht, Schatten und Kamerafehlern</span><code>gen.py</code> <code>sz.c</code></li>
-<li><b>Lösung dazu</b><span>Der Rechner hat jedes Teil selbst hingelegt und kennt darum Ort, Form und Farbe</span><code>mkdata.py</code></li>
-<li class="ki"><b>Netze trainieren</b><span>Start mit frei verfügbarem Vorwissen über Bilder, danach nur eigene Bilder</span></li>
-<li><b>Messen</b><span>Auf künstlichen Fotos und auf echten Fotos mit von Hand bestimmten Teilen</span></li>
-<li><b>Ausgeben</b><span>Als ONNX, Gewichte in 16 Bit gespeichert</span><code>ausgabe.py</code></li></ol>
+<ol class="ablauf"><li><img src="bild/formen.webp" width="720" height="480" loading="lazy" alt="54 gezeichnete Teile in verschiedenen Farben"><b>3D-Formen</b><span>1000 Teile aus der LDraw-Sammlung, Häufigkeiten von Rebrickable</span><code>klassen.py</code></li>
+<li><img src="bild/szenen.webp" width="720" height="480" loading="lazy" alt="Vier künstliche Szenen, von wenigen Teilen auf dem Boden bis zur vollen Kiste"><b>Szenen zeichnen</b><span>Teile fallen auf Böden oder füllen ganze Kisten, mit Licht, Schatten und Kamerafehlern</span><code>gen.py</code> <code>sz.c</code></li>
+<li><img src="bild/loesung.webp" width="720" height="480" loading="lazy" alt="Links die gezeichnete Szene, rechts jedes Teil in einer eigenen Farbe"><b>Lösung dazu</b><span>Der Rechner hat jedes Teil selbst hingelegt und kennt darum Ort, Form und Farbe</span><code>mkdata.py</code></li>
+<li class="ki"><img src="bild/lernen.webp" width="720" height="480" loading="lazy" alt="Kurve des Namensnetzes: von 64,4 Prozent richtig nach 2000 Schritten auf 68,8 Prozent nach 12000"><b>Netze trainieren</b><span>Start mit frei verfügbarem Vorwissen über Bilder, danach nur eigene Bilder</span></li>
+<li><img src="bild/messen.webp" width="720" height="480" loading="lazy" alt="Künstliches Foto mit grünen, gelben und roten Rahmen"><b>Messen</b><span>Auf künstlichen und auf echten Fotos. Im Bild: grün richtig, gelb falscher Name, rot übersehen</span></li>
+<li><img src="bild/ausgabe.webp" width="720" height="480" loading="lazy" alt="Grösse der Netze: Finder 2,7, Massnetz 5,1, Rahmennetz 5,7 und Namensnetz 8,0 MB"><b>Ausgeben</b><span>Als ONNX, Gewichte in 16 Bit gespeichert</span><code>ausgabe.py</code></li></ol>
 <p>Ein neues Netz kommt nur in die App, wenn es auf den echten Fotos im Mittel mehrerer Durchgänge nicht schlechter ist als das bisherige. Einzelne Durchgänge schwanken um mehrere Teile.</p></section>
 
 <section id="bauen"><h2>Bauplaner und freie Entwürfe</h2>
 <p>Der Bauplaner ist keine KI. Er macht aus einer Vorlage ein Raster aus Noppen und Platten, füllt es Lage um Lage mit Steinen aus der Kiste und prüft, ob alles zusammenhält und steht. Schwache Stellen baut er um.</p>
+<div class="plaene"><img src="../konzept/plan-1.webp" width="684" height="480" loading="lazy" alt="Bauplan Flugzeug, Schritt 5 von 15"><img src="../konzept/plan-2.webp" width="684" height="480" loading="lazy" alt="Bauplan Flugzeug, Schritt 10 von 15"><img src="../konzept/plan-3.webp" width="684" height="480" loading="lazy" alt="Bauplan Flugzeug, fertig"></div>
 <p>Für Wünsche ohne Vorlage kann Claude eine Form aus Kästen vorschlagen. Das ist freiwillig und braucht einen eigenen API-Schlüssel. Der Kern prüft den Vorschlag und baut ihn mit demselben Planer.</p></section>
 
 <section id="betrieb" class="hell"><h2>Daten, Auslieferung und Prüfung</h2>
